@@ -53,6 +53,8 @@ function fillSettings(){
  showPlayHelp()
 }
 const icons={
+ download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',plus:'M12 5v14M5 12h14',
+ play:'M6 4v16l14-8Z', pin:'m14 3 7 7-3 1-4 5-1 4-9-9 4-1 5-4ZM8 16l-6 6',
  drive:'M5 19h14a4.5 4.5 0 0 0 .2-9A7.5 7.5 0 0 0 5 10a4.5 4.5 0 0 0 0 9Z',
  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
  star:'m12 3 2.9 6 6.6 1-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 10l6.6-1Z',
@@ -127,21 +129,27 @@ async function togglePin(row){
  drawPlaces();drawFiles()
 }
 async function pane(name,load=true){
+ if(active==='settings')downloadAutomation.hide()
+ if(active==='downloads')offline.leave()
  active=name
  const isCloud=name==='cloud', isPlace=name==='pins'||name==='recent'
  for(const el of $('menu').children)el.classList.toggle('on',el.dataset.pane===name)
- for(const key of ['desk','cloud','settings','reviewPane'])$(key).hidden=key!==name
+ for(const key of ['desk','cloud','settings','reviewPane','toolbox','downloads'])$(key).hidden=key!==name
  $('cloud').hidden=!isCloud&&!isPlace
  $('cloudTitle').textContent={cloud:'全部文件',pins:'常用目录',recent:'最近访问'}[name]||''
  if(name==='desk'){await task(loadSchedule);return}
+ if(name==='toolbox'){drawTools();return}
  const previous=config?.account
  config=await call('settings','GET')
  if(active!==name)return
  if(previous!==config.account)resetDrive()
  accountView()
+ if(name==='downloads')return offline.enter()
  if(name==='reviewPane'){prepareReview();return}
  if(name==='settings'){
    fillSettings()
+   offline.settings()
+   settingsCategory('source')
    if(config.warning)feedback(config.warning,true)
    return
  }
@@ -165,6 +173,7 @@ async function initConsole(){
 }
 for(const el of $('menu').children)el.onclick=()=>task(async()=>{
  if(active==='cloud'&&el.dataset.pane==='cloud'&&config.account)return navigate([rootFolder])
+ if(el.dataset.pane==='reviewPane')reviewMode('all','目录检查')
  await pane(el.dataset.pane)
 })
 $('profile').onclick=()=>config.account?$('account').showModal():$('sign115').click()
@@ -276,6 +285,10 @@ $('leave115').onclick=()=>task(async()=>{
  await call('disconnect');$('account').close();resetDrive();clearPlan();await refresh();await pane('cloud')
 })
 function resetDrive(){
+ offline.reset()
+ past.length=future.length=0;returnId=anchor=null;dragged=null
+ pickingReview=false
+ if($('player').open)$('player').close()
  $('sortTray').hidden=true;$('sortTargets').replaceChildren();$('moveList').replaceChildren()
  resetReview()
  pins=[];recent=[];drawPlaces();view={};$('kind').value='all'
@@ -304,6 +317,13 @@ function stamp(row){
  const n=Number(row.modified)
  const date=n?new Date(n<1e12?n*1000:n):new Date(row.modified)
  if(!isFinite(date))return '—'
+ if($('timeStyle').value==='relative'){
+   const seconds=(Date.now()-date)/1000
+   if(seconds>=0&&seconds<60)return '刚刚'
+   for(const [unit,scale] of [['天',86400],['小时',3600],['分钟',60]]){
+     if(seconds>=scale&&seconds<2592000)return Math.floor(seconds/scale)+unit+'前'
+   }
+ }
  return date.toLocaleString('sv-SE').slice(0,16)
 }
 const picked=()=>listing.rows.filter(r=>picks.has(r.id))
@@ -314,7 +334,7 @@ function fileActions(){
  $('mkdir').disabled=disabled
  $('mkdir').hidden=$('useFolder').hidden=any
  $('inspectDir').hidden=any||folder().id==='0'||!!search
- $('rename').hidden=$('move').hidden=$('unpick').hidden=!any
+ $('rename').hidden=$('move').hidden=$('invert').hidden=$('unpick').hidden=!any
  $('rename').disabled=$('move').disabled=disabled
  $('quick').disabled=any?!videos.length:folder().id==='0'||!!search
  $('quick').title=any?'仅处理已选视频':'扫描当前目录，使用系统设置中的递归和排除规则'
@@ -334,6 +354,8 @@ function drawFiles(){
  if(search)$('trail').append(' / 搜索「'+search+'」')
  $('currentId').textContent='目录 ID　'+folder().id
  $('backdir').disabled=trail.length<2&&!search
+ $('goBack').disabled=!past.length
+ $('goNext').disabled=!future.length
  $('useFolder').disabled=folder().id==='0'||!!search
  $('pinDir').hidden=folder().id==='0'||!!search
  $('pinDir').classList.toggle('saved',pinned(folder()))
@@ -348,24 +370,41 @@ function drawFiles(){
  }
  $('driveRows').replaceChildren()
  drawTray()
- for(const row of listing.rows){
+ for(const [index,row] of listing.rows.entries()){
    const tr=$('driveRows').insertRow()
+   tr.classList.toggle('returnDir',$('highlight').checked&&row.folder&&row.id===returnId)
    dragSource(tr,row)
    const box=document.createElement('input')
    box.type='checkbox';box.checked=picks.has(row.id)
    box.setAttribute('aria-label','选择 '+row.name)
    tr.classList.toggle('selected',box.checked)
-   box.onchange=()=>{
-     if(box.checked)picks.add(row.id);else picks.delete(row.id)
-     tr.classList.toggle('selected',box.checked);fileActions()
+   const choose=(shift,checked)=>{
+     const start=shift&&anchor!==null?anchor:index
+     for(let i=Math.min(start,index);i<=Math.max(start,index);i++){
+       const id=listing.rows[i].id, line=$('driveRows').rows[i]
+       if(checked)picks.add(id);else picks.delete(id)
+       line.querySelector('input').checked=checked
+       line.classList.toggle('selected',checked)
+     }
+     anchor=index;fileActions()
    }
+   box.onclick=e=>choose(e.shiftKey,box.checked)
    tr.insertCell().append(box)
-   const open=()=>row.folder?navigate([...trail,{id:row.id,name:row.name}]):showInfo(row)
+   const open=()=>row.folder?navigate([...trail,{id:row.id,name:row.name}]):row.video&&$('videoClick').value==='play'?playFile(row):showInfo(row)
    const cell=tr.insertCell(), title=link(row.name,open)
    title.prepend(fileIcon(row));title.title=row.name;cell.append(title)
+   if(row.video&&$('showMeta').checked&&(row.quality||row.seconds)){
+     const meta=document.createElement('small');meta.className='videoMeta'
+     meta.textContent=[row.quality,row.seconds?videoLength(row.seconds):''].filter(Boolean).join(' · ')
+     cell.append(meta)
+   }
    tr.insertCell().textContent=row.folder?'文件夹':sizeText(row.size)
    tr.insertCell().textContent=stamp(row)
    const tools=tr.insertCell()
+   if(row.video){
+     const play=link('',()=>playFile(row));play.title='播放原画';play.setAttribute('aria-label','播放 '+row.name)
+     play.append(icon('play'));tools.append(play)
+   }
    if(row.folder){
      const star=link('',()=>togglePin(row));star.classList.toggle('saved',pinned(row))
      star.title=pinned(row)?'移出常用目录':'加入常用目录';star.append(icon('star'));tools.append(star)
@@ -374,13 +413,15 @@ function drawFiles(){
    more.append(icon('more'));tools.append(more)
    more.onclick=e=>{e.stopPropagation();const r=more.getBoundingClientRect();rowMenu(row,r.right,r.bottom,open)}
    tr.oncontextmenu=e=>{e.preventDefault();rowMenu(row,e.clientX,e.clientY,open)}
-   tr.onclick=e=>{if(!e.target.closest('input,button'))box.click()}
+   tr.onclick=e=>{if(!e.target.closest('input,button'))choose(e.shiftKey,!box.checked)}
  }
  if(!listing.rows.length){
    const cell=$('driveRows').insertRow().insertCell();cell.className='empty';cell.colSpan=5
    cell.textContent=search||$('kind').value!=='all'?'没有匹配文件':'此目录为空'
  }
- $('fileCount').textContent='共 '+(listing.total||0)+' 项 · 第 '+(offset/50+1)+' / '+Math.max(1,Math.ceil((listing.total||0)/50))+' 页'
+ const limit=view.limit||50,pages=Math.max(1,Math.ceil((listing.total||0)/limit))
+ $('pageNo').value=offset/limit+1;$('pageNo').max=pages
+ $('fileCount').textContent='共 '+(listing.total||0)+' 项 · 第 '+$('pageNo').value+' / '+pages+' 页'
  $('lastFiles').disabled=offset===0
  $('moreFiles').disabled=offset+listing.rows.length>=listing.total||!listing.rows.length
  fileActions()
@@ -415,8 +456,11 @@ function rowMenu(row,x,y,open){
    const b=link(label,()=>{hideMenus();return fn()})
    b.prepend(icon(symbol));b.disabled=disabled;menu.append(b)
  }
+ if(search&&/^\d+$/.test(row.parent))add('打开所在目录','target',()=>navigate(row.parent==='0'?[rootFolder]:[rootFolder,{id:row.parent,name:'目录 '+row.parent}]))
+ if(row.video)add('播放原画','play',()=>playFile(row))
  if(row.folder){
    add('打开目录','folder',open)
+   add('云下载到此目录','download',()=>offline.create(row))
    add('加入快捷整理','move',async()=>{
      if(!pinned(row))await togglePin(row)
      $('sortTray').hidden=false;drawTray()
@@ -446,20 +490,51 @@ document.addEventListener('keydown',e=>{
  if(e.key==='F2'&&picks.size&&!$('rename').disabled){e.preventDefault();openChange('rename')}
  if(e.key==='Escape')$('unpick').click()
 })
-async function loadFiles(next=offset,path=trail,term=search,kind=$('kind').value){
+const past=[],future=[]
+let returnId=null,anchor=null
+function restoreView(request){
+ $('sort').value=request.sort;$('direction').value=request.asc?'asc':'desc'
+ $('foldersFirst').checked=request.first;$('perPage').value=request.limit
+ $('term').value=request.q;$('kind').value=request.kind;searchHint()
+}
+async function loadFiles(next=offset,path=trail,term=search,kind=$('kind').value,historyStack=null){
  const serial=++reqNumber
- const request={cid:path.at(-1).id,offset:next,q:term,sort:$('sort').value,
+ const request=historyStack?{...historyStack.at(-1).view}:{cid:path.at(-1).id,offset:next,q:term,limit:Number($('perPage').value),sort:$('sort').value,
     first:$('foldersFirst').checked,asc:$('direction').value==='asc',kind:term?'all':kind}
+ if(historyStack)path=historyStack.at(-1).trail
+ const read=()=>call('files?'+new URLSearchParams(request),'GET')
  $('fileHint').textContent='正在读取目录…'
  try{
-   const data=await call('files?'+new URLSearchParams(request),'GET')
+   let data=await read()
+   if(serial!==reqNumber)return
+   if(request.offset&&request.offset>=data.total){
+     request.offset=Math.max(0,Math.ceil(data.total/request.limit)-1)*request.limit
+     data=await read()
+   }
    if(serial!==reqNumber)return
    if(data.account!==config.account)throw Error('账号已变更，请刷新页面。')
-   view=request;listing=data;offset=next;search=term;trail=path;picks.clear()
-   $('term').value=search;$('kind').value=request.kind;searchHint()
+   const changed=view.cid&&Object.keys(request).some(k=>view[k]!==request[k])
+   if(historyStack||changed){
+     const stack=historyStack===past?future:past
+     stack.push({view,trail})
+     if(stack.length>50)stack.shift()
+     if(historyStack)historyStack.pop();else future.length=0
+   }
+   returnId=request.cid!==view.cid?view.cid:null
+   if(data.crumbs?.length){
+     const known=new Map(path.map(f=>[f.id,f.name]))
+     path=[rootFolder,...data.crumbs.map(f=>({id:f.id,name:f.name||known.get(f.id)||'目录 '+f.id}))]
+   }
+   view=request;listing=data;offset=request.offset;search=request.q;trail=path;picks.clear();anchor=null
+   restoreView(view);saveOrder()
    if(folder().id!=='0')recent=[folder(),...recent.filter(x=>x.id!==folder().id)].slice(0,30)
    drawFiles()
- }catch(e){if(serial===reqNumber){$('fileHint').textContent='读取失败，请刷新。';throw e}}
+   if(changed&&active==='cloud'){
+     const mark=$('driveRows').querySelector('.returnDir')
+     if(mark)mark.scrollIntoView({block:'center'})
+     else $('cloud').scrollIntoView({block:'start'})
+   }
+ }catch(e){if(serial===reqNumber){if(view.cid)restoreView(view);$('fileHint').textContent='读取失败，请刷新。';throw e}}
 }
 function searchHint(){
  $('resetFiles').hidden=!$('term').value&&!search
@@ -468,20 +543,33 @@ function searchHint(){
 $('term').oninput=searchHint
 function navigate(path){return loadFiles(0,path,'','all')}
 $('pinDir').onclick=()=>task(()=>togglePin(folder()))
-$('unpick').onclick=()=>{picks.clear();drawFiles()}
+$('unpick').onclick=()=>{anchor=null;picks.clear();drawFiles()}
+$('invert').onclick=()=>{
+ anchor=null
+ for(const {id} of listing.rows){if(picks.has(id))picks.delete(id);else picks.add(id)}
+ drawFiles()
+}
 $('reloadFiles').onclick=()=>task(()=>loadFiles())
-$('backdir').onclick=()=>task(()=>navigate(search?trail:trail.slice(0,-1)))
-$('lastFiles').onclick=()=>task(()=>loadFiles(offset-50))
-$('moreFiles').onclick=()=>task(()=>loadFiles(offset+50))
+const revisit=stack=>task(()=>loadFiles(offset,trail,search,view.kind,stack))
+$('goBack').onclick=()=>revisit(past)
+$('goNext').onclick=()=>revisit(future)
+$('backdir').onclick=()=>{
+ const parent=search?folder():trail.at(-2)
+ if(past.at(-1)?.view.cid===parent.id&&!past.at(-1).view.q)return revisit(past)
+ task(()=>navigate(search?trail:trail.slice(0,-1)))
+}
+$('lastFiles').onclick=()=>task(()=>loadFiles(offset-view.limit))
+$('moreFiles').onclick=()=>task(()=>loadFiles(offset+view.limit))
+$('pages').onsubmit=e=>{e.preventDefault();task(()=>loadFiles((Number($('pageNo').value)-1)*view.limit))}
 $('searchFiles').onclick=()=>task(()=>loadFiles(0,trail,$('term').value.trim()))
 $('term').onkeydown=e=>{if(e.key==='Enter')$('searchFiles').click()}
 $('resetFiles').onclick=()=>task(()=>navigate(trail))
 $('every').onchange=()=>{
- picks.clear()
+ anchor=null;picks.clear()
  if($('every').checked)listing.rows.forEach(r=>picks.add(r.id))
  drawFiles()
 }
-for(const id of ['kind','sort','direction','foldersFirst'])$(id).onchange=()=>task(()=>loadFiles(0))
+for(const id of ['kind','sort','direction','foldersFirst','perPage'])$(id).onchange=()=>task(()=>loadFiles(0))
 for(const b of document.querySelectorAll('[data-order]'))b.onclick=()=>{
  if(b.dataset.order===$('sort').value)$('direction').value=$('direction').value==='asc'?'desc':'asc'
  $('sort').value=b.dataset.order;task(()=>loadFiles(0))
@@ -651,6 +739,8 @@ function prepareReview(){
    else if(config.cid)reviewDir={id:config.cid,name:'默认扫描目录'}
  }
  $('reviewName').textContent=reviewDir?reviewDir.name:'尚未选择目录'
+ $('useCurrent').hidden=!config.account||reviewBusy||folder().id==='0'||reviewDir?.id===folder().id
+ $('useCurrent').textContent='改用「'+folder().name+'」'
  $('reviewScope').textContent=reviewDir?'目录 ID '+reviewDir.id+' · 只读检查，不修改 115 文件':'在网盘打开一个子目录，点击「目录检查」。'
  if(!report&&!reviewBusy&&!$('reviewStatus').textContent)$('reviewStatus').textContent='检查重复文件和空目录，按时长、画质或大小筛选视频。'
  $('reviewRun').disabled=!reviewDir||reviewBusy
@@ -658,13 +748,31 @@ function prepareReview(){
  $('deep').disabled=reviewBusy
  $('reviewRun').lastChild.textContent=report?'重新检查':'开始检查'
 }
+let initialGroup='all'
+function reviewMode(type,title){
+ pickingReview=false
+ initialGroup=type
+ $('reviewTitle').textContent=title
+ if(report)switchGroup(type)
+}
 async function reviewFolder(row){
  resetReview()
+ reviewMode('all','目录检查')
  reviewDir={id:row.id,name:row.name}
  await pane('reviewPane')
 }
-$('pickReview').onclick=()=>task(()=>pane('cloud'))
-$('inspectDir').onclick=()=>task(()=>reviewFolder(folder()))
+let pickingReview=false
+$('pickReview').onclick=()=>task(async()=>{
+ pickingReview=true
+ await pane('cloud')
+ if(active==='cloud'&&config.account)feedback('进入目标文件夹后，点击「目录检查」即可选择。')
+})
+function chooseReviewDir(){
+ pickingReview=false;resetReview();reviewDir=folder()
+ return pane('reviewPane')
+}
+$('useCurrent').onclick=()=>task(chooseReviewDir)
+$('inspectDir').onclick=()=>task(()=>pickingReview?chooseReviewDir():reviewFolder(folder()))
 $('reviewStop').onclick=()=>{
  reviewEpoch++;reviewBusy=false;prepareReview()
  $('reviewStatus').textContent='已停止。未生成文件。'
@@ -690,13 +798,15 @@ $('reviewRun').onclick=async()=>{
    $('reviewStatus').textContent='已检查 '+data.scanned+' 个目录，发现 '+keys.size+' 组重复文件。跳过 '+data.skipped+' 个目录或异常条目，'+missing+' 个文件缺少查重信息。'
    const counts={all:data.count,video:data.rows.filter(r=>r.video).length,duplicate:dup.length,empty:data.empty.length}
    for(const el of $('reviewTypes').children)el.querySelector('b').textContent=counts[el.dataset.group]
-   $('reviewData').hidden=false;switchGroup('all')
+   $('reviewData').hidden=false;switchGroup(initialGroup)
  }catch(e){if(epoch===reviewEpoch)$('reviewStatus').textContent=e.message}
  finally{if(epoch===reviewEpoch){reviewBusy=false;prepareReview()}}
 }
 function keyFor(row){return row.copies>1?row.sha1+':'+row.size:'id:'+row.id}
 function switchGroup(type){
  group=type
+ $('outerField').hidden=group!=='empty'
+ $('shuffle').hidden=group==='empty'
  for(const el of $('reviewTypes').children)el.classList.toggle('on',el.dataset.group===type)
  for(const id of reviewFields){$(id).value='';$(id).hidden=group==='empty'&&id!=='reviewKeyword'}
  $('reviewSort').value=group==='duplicate'?'hash':'name'
@@ -706,8 +816,8 @@ function switchGroup(type){
  filterReview()
 }
 for(const el of $('reviewTypes').children)el.onclick=()=>switchGroup(el.dataset.group)
-$('reviewReset').onclick=()=>switchGroup(group)
-for(const id of [...reviewFields,'reviewSort'])$(id).oninput=filterReview
+$('reviewReset').onclick=()=>{$('outerOnly').checked=true;switchGroup(group)}
+for(const id of [...reviewFields,'reviewSort','outerOnly'])$(id).oninput=filterReview
 function filterReview(){
  if(!report)return
  reviewPage=0;chosenVideos.clear()
@@ -716,7 +826,7 @@ function filterReview(){
  const lo=Number($('reviewMin').value)*1048576,hi=Number($('reviewMax').value)*1048576
  results=(group==='empty'?report.empty:report.rows).filter(row=>{
    if(!row.path.toLowerCase().includes(q))return false
-   if(row.folder)return true
+   if(row.folder)return !$('outerOnly').checked||row.outer
    if(group==='video'&&!row.video||group==='duplicate'&&row.copies<2)return false
    if(quality&&(!row.video||(row.quality||'未知')!==quality))return false
    if(exts.length&&!exts.some(ext=>row.name.toLowerCase().endsWith(ext)))return false
@@ -747,11 +857,11 @@ function selectionText(){
 function renderReview(){
  const body=$('reviewRows');body.replaceChildren()
  const empty=group==='empty', dup=group==='duplicate'
- $('reviewNote').textContent=empty?'仅列出检查时没有任何条目的目录，不会删除。':
+ $('reviewNote').textContent=empty?'包含整棵子树都没有文件的目录。跳过的子目录按非空处理。点击路径打开，不会删除。':
  dup?'同一 SHA1 且大小相同的文件归为一组。「每组仅选一个」按当前排序选取每组首个视频。':
  '切换筛选或排序会清空勾选。导出包含全部筛选结果，STRM 仅处理勾选的视频。'
  $('reviewExport').disabled=!results.length
- $('reviewChoose').disabled=$('reviewUnique').disabled=!results.some(row=>row.video)
+ $('shuffle').disabled=$('reviewChoose').disabled=$('reviewUnique').disabled=!results.some(row=>row.video)
  for(const row of results.slice(reviewPage*50,reviewPage*50+50)){
    const tr=body.insertRow(), control=tr.insertCell()
    if(row.video){
@@ -774,6 +884,10 @@ function renderReview(){
    tr.insertCell().textContent=row.quality||'—'
    const status=tr.insertCell()
    status.textContent=empty?'空目录':row.copies>1?row.copies+' 份相同':row.copies?'未重复':'信息不足'
+   if(row.video){
+     const play=link('播放',()=>startPlayer([row],{review:report.token}))
+     status.append(play)
+   }
    if(row.copies>1)status.className='copies'
  }
  if(!results.length){

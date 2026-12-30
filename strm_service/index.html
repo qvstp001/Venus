@@ -11,10 +11,13 @@
 <button data-pane="cloud" data-i="drive">全部文件</button>
 <button data-pane="pins" data-i="star">常用目录</button>
 <button data-pane="recent" data-i="clock">最近访问</button>
+<button data-pane="downloads" data-i="download">云下载</button>
 <button data-pane="desk" data-i="layers">STRM 入库</button>
 <button data-pane="reviewPane" data-i="check">目录检查</button>
+<button data-pane="toolbox" data-i="grid">百宝箱</button>
 <button data-pane="settings" data-i="settings">系统设置</button>
 </nav>
+<div id="toolPins"></div>
 <div id="shortcuts"></div>
 <button id="profile"><span class="avatar">115</span><span><b id="accountName">未连接</b><small id="accountInfo">管理账号</small></span><i data-i="more"></i></button>
 </aside>
@@ -37,15 +40,16 @@
 <div class="right" id="sortTargets"></div>
 </div>
 <div id="filePath" class="bar">
-<div class="right"><button id="backdir" class="icon" title="上一级" aria-label="上一级" data-i="back"></button><button class="icon" id="reloadFiles" title="刷新" aria-label="刷新" data-i="refresh"></button>
+<div class="right"><button id="goBack" class="icon" title="后退" aria-label="后退" data-i="back"></button><button id="goNext" class="icon" title="前进" aria-label="前进" data-i="back"></button><button id="backdir" class="icon" title="上一级" aria-label="上一级" data-i="back"></button><button class="icon" id="reloadFiles" title="刷新" aria-label="刷新" data-i="refresh"></button>
 <div id="trail"></div><button id="pinDir" class="icon" data-i="star" title="加入常用目录" hidden></button></div>
-<div class="right"><small id="currentId"></small><button class="link" id="showSort" data-i="move">快捷整理</button><button class="link" id="history" data-i="clock">移动记录</button></div>
+<div class="right"><small id="currentId"></small><button class="link" id="addHere" data-i="download">云下载</button><button class="link" id="showSort" data-i="move">快捷整理</button><button class="link" id="history" data-i="clock">移动记录</button></div>
 </div>
 <div class="bar tools"><div class="right" id="actions">
 <button class="primary" id="quick" data-i="layers">预览 STRM</button>
 <button id="inspectDir" hidden data-i="check">目录检查</button>
 <button id="mkdir" data-i="add">新建目录</button><button id="useFolder" data-i="target">设为扫描目录</button>
 <button id="rename" data-i="edit" hidden>改名</button><button id="move" data-i="move" hidden>移动</button>
+<button id="invert" hidden>反选本页</button>
 <button class="link" id="unpick" hidden>取消选择</button></div>
 <div class="right" id="display">
 <select id="kind" aria-label="筛选文件类型"><option value="all">全部类型</option><option value="folder">文件夹</option><option value="video">视频</option><option value="subtitle">字幕</option><option value="audio">音频</option><option value="image">图片</option><option value="document">文档</option><option value="archive">压缩包</option></select>
@@ -59,7 +63,9 @@
 </div></div>
 <div id="fileHint"></div>
 <div class="scroll"><table id="fileTable"><thead><tr><th><input id="every" type="checkbox" aria-label="全选当前页"></th><th><button data-order="name">名称</button></th><th><button data-order="size">大小</button></th><th><button data-order="time">修改时间</button></th><th>操作</th></tr></thead><tbody id="driveRows"></tbody></table></div>
-<footer class="bar"><small id="fileCount"></small><div class="right"><button id="lastFiles">上一页</button><button id="moreFiles">下一页</button></div></footer>
+<footer class="bar"><small id="fileCount"></small><form id="pages" class="right">
+<select id="perPage" aria-label="每页条数"><option value="20">20 项/页</option><option value="50" selected>50 项/页</option><option value="100">100 项/页</option></select>
+<button type="button" id="lastFiles">上一页</button><input id="pageNo" type="number" required min="1" aria-label="跳至页码"><button>跳转</button><button type="button" id="moreFiles">下一页</button></form></footer>
 </div>
 <div id="places" hidden><p id="placeNote"></p><div id="placeRows"></div></div>
 </section>
@@ -67,8 +73,56 @@
 <dialog id="info"><div class="bar"><h2>文件详情</h2><button class="icon" data-i="x" aria-label="关闭" id="closeInfo"></button></div><dl id="details"></dl><button id="copyId" data-i="copy">复制 ID</button></dialog>
 <dialog id="account"><div class="bar"><h2>115 账号</h2><button class="icon" data-i="x" aria-label="关闭" id="closeAccount"></button></div>
 <p id="identity"></p><div class="right"><button id="reconnect" class="primary" data-i="qr">重新扫码</button><button id="leave115">断开账号</button></div></dialog>
+<section id="downloads" hidden>
+<div class="bar title"><h1>云下载</h1><div class="right">
+<button id="dlLog" data-i="clock">整理记录</button><button id="dlSettings" data-i="settings">离线设置</button><button id="dlAdd" class="primary" data-i="plus">添加云下载</button></div></div>
+<article id="dlIntro" hidden><div class="cloudArt"><i data-i="download"></i></div><h2>连接 115 网盘</h2><p>扫码后可查看云下载任务和配额。</p><button class="primary" id="dlLogin" data-i="qr">扫码登录</button></article>
+<div id="dlPanel" hidden>
+<div class="bar dlSummary"><div class="right"><span data-i="download" id="quotaIcon"></span><div><small>本月剩余配额</small><div id="dlQuota">读取中…</div></div></div>
+<div><small>默认保存目录</small><button class="link" id="dlDefault"></button></div>
+<div class="right"><small id="dlAccess"></small><button class="link" id="dlEnable">设置写入权限</button></div></div>
+<div class="bar" id="dlControls"><div class="tabs" id="dlTabs"><button data-filter="all" class="on">全部</button><button data-filter="running">下载中</button><button data-filter="done">已完成</button><button data-filter="failed">已失败</button></div>
+<div class="right"><div class="search" data-i="search"><input id="dlSearch" type="search" placeholder="任务名称或哈希" aria-label="筛选本页任务"></div><button id="dlFind" hidden>跨页查找</button><button id="dlRefresh" data-i="refresh">刷新</button></div></div>
+<p id="dlStatus" role="status"></p>
+<div id="dlRows"></div>
+<footer class="bar"><small id="dlCount"></small><div class="right"><button id="dlPrev">上一页</button><button id="dlNext">下一页</button></div></footer>
+</div>
+</section>
+<dialog id="dlDialog" aria-labelledby="dlHeading">
+<div class="bar"><h2 id="dlHeading">添加云下载</h2><button class="icon" id="dlClose" data-i="x" aria-label="关闭云下载"></button></div>
+<div id="dlDraft">
+<div class="bar"><label for="dlLinks">下载链接</label><div class="right"><button class="link" id="dlPaste" data-i="copy">粘贴</button><button class="link" id="dlTorrent">导入 BT 种子</button><input hidden id="torrentFile" type="file" accept=".torrent"></div></div>
+<textarea id="dlLinks" rows="7" maxlength="200000" spellcheck="false" autocomplete="off" placeholder="每行一条，支持磁力链接、ED2K、HTTP、HTTPS、FTP 和 32 / 40 位 infohash"></textarea>
+<small id="dlHint">每次最多 50 条，重复链接自动合并。导入公开 BT v1 种子可在本机选择文件。</small>
+<div id="seedBox" hidden>
+<div class="bar"><b id="seedTitle"></b><button id="seedRemove" class="link">返回链接输入</button></div>
+<input type="search" id="seedSearch" placeholder="搜索种子内文件" aria-label="搜索种子内文件">
+<div class="right"><button id="seedAll">选中筛选结果</button><button id="seedVideo">仅选视频</button><button id="seedClear" class="link">清空选择</button></div>
+<div id="seedRows"></div>
+<div class="bar"><small id="seedTotal"></small><div class="right"><button id="seedPrev">上一页</button><small id="seedPage"></small><button id="seedNext">下一页</button></div></div>
+</div>
+<label>保存到<button id="dlTarget" class="link" data-i="folder"></button></label>
+</div>
+<div hidden id="dlReview"></div>
+<p id="dlNote" role="status"></p>
+<div class="bar"><small id="dlSummary"></small><div class="right"><button id="dlEdit" hidden>返回修改</button><button id="dlSubmit" class="primary">预览任务</button></div></div>
+</dialog>
+<dialog id="dlFolders" aria-label="选择保存目录">
+<div class="bar"><h2>选择保存目录</h2><button id="dlCancelFolder" class="icon" data-i="x" aria-label="关闭目录选择"></button></div>
+<div class="right" id="dlPlaces"></div>
+<div id="dlPath" class="right"></div><div id="dlDirs"></div>
+<div class="bar"><div class="right"><button id="dlBefore">上一页</button><button id="dlAfter">下一页</button></div><button class="primary" id="dlChoose">选择此目录</button></div>
+</dialog>
+<section id="toolbox" hidden>
+<div class="bar title"><h1>百宝箱</h1><div class="search" data-i="search"><input type="search" id="toolSearch" placeholder="搜索工具" aria-label="搜索工具"></div></div>
+<div class="tabs" id="toolTabs"><button class="on">全部</button><button>文件夹</button><button>媒体</button><button>服务</button><button>已固定</button></div>
+<div id="toolGrid"></div><p id="noTools" hidden></p>
+</section>
+<dialog id="player"><div class="bar"><h2 id="nowPlaying"></h2><button class="icon" data-i="x" id="closePlayer" aria-label="关闭播放器"></button></div>
+<video id="screenVideo" controls playsinline></video>
+<div class="bar"><small role="status" id="playerStatus"></small><div class="right"><button id="retryPlay">重试</button><button id="shuffleNext">换一个</button></div></div></dialog>
 <section id="reviewPane" hidden>
-<div class="bar title"><h1>目录检查</h1><button id="pickReview" data-i="folder">去网盘选目录</button></div>
+<div class="bar title"><h1 id="reviewTitle">目录检查</h1><div class="right"><button id="useCurrent" hidden>使用当前目录</button><button id="pickReview" data-i="folder">去网盘选目录</button></div></div>
 <article class="reviewSource">
 <div class="bar"><div><h2 id="reviewName">尚未选择目录</h2><small id="reviewScope"></small></div>
 <div class="right"><label class="line"><input id="deep" type="checkbox" checked>包含子目录</label>
@@ -87,19 +141,68 @@
 <select id="reviewQuality" aria-label="画质筛选"><option value="">全部画质</option><option>原画</option><option>4K</option><option>1080P</option><option>超清</option><option>高清</option><option>标清</option><option>未知</option></select>
 <select id="reviewSort" aria-label="结果排序"><option value="name">路径顺序</option><option value="seconds">时长从长到短</option><option value="short">时长从短到长</option><option value="size">大小从大到小</option><option value="hash">按重复组</option></select>
 <input type="number" min="0" id="reviewMin" placeholder="最小 MiB" aria-label="最小 MiB"><input type="number" min="0" id="reviewMax" placeholder="最大 MiB" aria-label="最大 MiB">
+<label class="line" id="outerField" hidden><input type="checkbox" id="outerOnly" checked>仅最外层空目录</label>
 <button id="reviewReset" class="link">重置筛选</button>
 </div>
 <div class="bar reviewActions"><div class="right"><button id="reviewChoose">选中筛选后的视频</button><button id="reviewUnique">每组仅选一个</button><button id="reviewClear" class="link">清空</button></div>
-<div class="right"><button id="reviewExport">导出 SHA1 CSV</button><button class="primary" id="reviewPreview">预览 STRM</button></div></div>
+<div class="right"><button id="shuffle" data-i="play">随机播放</button><button id="reviewExport">导出 SHA1 CSV</button><button class="primary" id="reviewPreview">预览 STRM</button></div></div>
 <small id="reviewNote"></small>
 <div class="scroll"><table id="reviewTable"><thead><tr><th></th><th>相对路径</th><th>大小</th><th>时长</th><th>画质</th><th>检查结果</th></tr></thead><tbody id="reviewRows"></tbody></table></div>
 <footer class="bar"><small id="reviewCount"></small><div class="right"><button id="reviewPrev">上一页</button><button id="reviewNext">下一页</button></div></footer>
 </article></div></section>
 <section id="settings" hidden>
-<div class="bar title"><h1>系统设置</h1><button data-i="check" id="check">测试已保存的连接</button></div>
-<p>设置立即生效，保存在当前容器的状态卷中。挂载路径由 Compose 管理。</p>
+<div class="bar title"><h1>系统设置</h1><div class="search" data-i="search"><input type="search" id="settingsSearch" placeholder="搜索设置" aria-label="搜索设置"></div></div>
+<div class="tabs" id="settingTabs"><button data-category="local">个性化</button><button data-category="files">文件设置</button><button data-category="offline">离线设置</button><button data-category="source">扫描与同步</button><button data-category="media">媒体服务</button><button data-category="dav">WebDAV</button></div>
+<p id="noSettings" hidden>未找到相关设置，试试“排序”或“同步”。</p>
+<div id="dlPrefs" hidden><article data-section="offline"><h2 data-i="download">离线设置 · 云下载</h2>
+<label>默认保存目录<button class="link" id="dlPrefDir" data-i="folder"></button></label>
+<small>选择即保存，仅用于当前账号在 Venus 新建的任务。文件页可直接下载到当前目录。</small>
+<label>任务列表自动刷新<select id="dlInterval"><option value="0">关闭</option><option value="15">每 15 秒</option><option value="30" selected>每 30 秒</option><option value="60">每 60 秒</option></select></label>
+<small>刷新间隔仅保存在本浏览器。离开云下载页或切到后台时暂停刷新。</small>
+<p id="dlPrefNote" role="status"></p><button id="dlGo">打开云下载</button>
+</article>
+<article data-section="offline" id="sortPrefs">
+<h2 data-i="move">下载完成后自动整理</h2>
+<small>仅处理在 Venus 网页或 Webhook 新建的任务。按提交时的规则整理整个结果文件或文件夹，保留内部结构。遇到重名停止，不覆盖、不删除。</small>
+<label>整理方式<select id="sortPolicy"><option value="off">关闭</option><option value="preview">仅预览，逐项确认</option><option value="auto">自动执行</option></select></label>
+<div id="sortFields" hidden>
+<label>归档目录<button id="archiveDir" class="link"></button></label>
+<label>命名模板<input id="sortTemplate" maxlength="180" value="{name}"></label>
+<small>{name} 原名称，{date} 提交日期（UTC），{code} 从名称提取的字母数字编号。保留文件扩展名。使用 {code} 时会跳过没有编号的项目。</small>
+<div class="sortPair"><label>文件后缀<input id="sortExt" placeholder="如 mkv, mp4" maxlength="256"></label>
+<label>最小文件（MiB）<input id="sortMin" type="number" min="0" max="100000" value="0"></label></div>
+<small>后缀和大小仅用于单个文件。后缀留空、大小填 0 表示不限。</small>
+</div></article>
+<article data-section="offline" id="hookPrefs">
+<h2 data-i="layers">Webhook 接入</h2>
+<small>用独立令牌向当前 115 账号推送下载、查询配额和请求进度。关闭网盘写入或重新扫码会停用整理并撤销令牌。</small>
+<div class="right"><button id="hookGenerate">生成令牌</button><button id="hookRevoke" hidden>撤销令牌</button><small id="hookState"></small></div>
+<div id="hookSecret" hidden><label>仅显示一次，请立即复制并妥善保存<input readonly type="password" id="hookValue" autocomplete="off"></label>
+<div class="right"><button class="link" id="hookCopy">复制令牌</button><button class="link" id="hookHide">我已保存</button></div></div>
+<label class="line"><input id="hookOn" type="checkbox">启用 Webhook</label>
+<label class="line"><input id="hookCustom" type="checkbox">允许脚本指定保存目录</label>
+<details><summary>查看请求示例</summary><pre id="hookExample"></pre>
+<small>每批使用新的 request_id。重复请求返回已有结果，保留最近 200 批。当前部署只允许本机访问，跨设备请通过有访问控制的 HTTPS 代理接入。</small></details>
+</article>
+<div class="bar" id="autoActions"><small id="autoMessage" role="status"></small><button id="saveAuto" class="primary">保存整理和 Webhook 设置</button></div>
+</div>
+<div id="preferences">
+<article data-section="local"><h2 data-i="settings">外观与安全</h2>
+<label>外观模式<select id="theme"><option value="light">浅色</option><option value="dark">深色</option><option value="auto">跟随系统</option></select></label>
+<label>时间格式<select id="timeStyle"><option value="full">日期与时间</option><option value="relative">相对时间</option></select></label>
+<label>空闲自动锁定<select id="idleLock"><option value="0">关闭</option><option value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option><option value="60">1 小时</option></select></label>
+<small>锁定后需重新输入管理口令，未保存的表单会丢失。视频播放期间暂停计时。</small></article>
+<article data-section="files"><h2 data-i="list">文件列表与播放</h2>
+<label class="line"><input type="checkbox" id="showMeta" checked>显示视频画质和时长</label>
+<label class="line"><input type="checkbox" id="rememberOrder" checked>记住文件排序和文件夹置顶</label>
+<label class="line"><input type="checkbox" id="highlight" checked>返回时高亮上次进入的文件夹</label>
+<label>网格图标尺寸<select id="gridSize"><option value="small">紧凑</option><option value="normal" selected>标准</option><option value="large">大图标</option></select></label>
+<label>点击视频名称<select id="videoClick"><option value="info">查看详情</option><option value="play">在浏览器播放原画</option></select></label>
+<small>右键菜单始终提供播放和详情。播放使用 115 临时直链，格式支持取决于浏览器。</small></article>
+<div class="bar"><small>偏好立即生效，仅保存在本浏览器。</small><button id="resetPreferences">恢复默认偏好</button></div>
+</div>
 <form id="options">
-<article><h2 data-i="drive">扫描来源</h2>
+<article data-section="source"><h2 data-i="drive">扫描来源</h2>
 <label>来源方式<select id="mode"><option value="cloud">115 网盘</option><option value="mount">只读挂载</option></select></label>
 <label id="cidField">115 目录 ID<input id="cid" inputmode="numeric" placeholder="在网盘里打开目录后选择，或手动填写"></label>
 <label>STRM 播放根地址<input id="base" placeholder="例如 http://192.168.1.20:8787"></label><small id="playHelp"></small>
@@ -109,9 +212,9 @@
 <div class="renameRules"><label>最小文件（MiB）<input type="number" min="0" id="min_mb" required></label><label>最大文件（MiB）<input type="number" min="0" id="max_mb" required></label></div>
 <small>0 表示不限。所有 STRM 预览都会使用这些条件。限制大小时会跳过大小未知的文件。</small>
 <label class="line"><input type="checkbox" id="writable">允许手动修改 115 网盘</label>
-<small>默认只读。写入仅用于已确认的新建、重命名和移动操作。生成 STRM 不改动网盘。</small>
+<small>默认只读。开启后可确认新建、重命名、移动和管理云下载任务。生成 STRM 不改动网盘。</small>
 </article>
-<article><h2 data-i="layers">MDC-NG 与 Emby</h2>
+<article data-section="media"><h2 data-i="layers">MDC-NG 与 Emby</h2>
 <p id="mounts"></p>
 <label>MDC-NG 服务地址<input type="url" id="mdcUrl" placeholder="http://mdc:9208"></label>
 <small>留空使用目录监控。填写后自动提交新增 STRM，请关闭 MDC-NG 对同一目录的监控，避免重复刮削。</small>
@@ -129,12 +232,12 @@
 <small>填写后按完整路径确认是否已入库。留空只发送扫描请求。</small>
 <small>清空 Emby 地址并保存会停用通知并清除已保存的密钥。更换地址须重新填写密钥。</small>
 </article>
-<article><h2 data-i="clock">STRM 定时增量同步</h2>
+<article data-section="source"><h2 data-i="clock">STRM 定时增量同步</h2>
 <label>同步间隔（分钟）<input type="number" min="0" max="10080" id="syncMinutes" required></label>
 <small>填 0 关闭。开启后，按上方来源和过滤条件定时扫描，自动将新增 STRM 写入待刮削目录。不会删除或覆盖已有文件。</small>
 <small>刮削结果检查单独计时。保存后可在 STRM 入库查看下次同步和运行记录。</small>
 </article>
-<article id="davSettings"><h2 data-i="drive">WebDAV · 115 网盘</h2>
+<article data-section="dav" id="davSettings"><h2 data-i="drive">WebDAV · 115 网盘</h2>
 <label class="line"><input type="checkbox" id="davOn">启用 WebDAV</label>
 <small>仅支持扫码账号。请使用可信内网或 HTTPS。关闭后会清除独立口令。</small>
 <div id="davFields" hidden>
@@ -145,7 +248,7 @@
 <label class="line"><input type="checkbox" id="davWrite">允许客户端新建目录、改名和移动</label>
 <small>需同时开启「允许手动修改 115 网盘」。客户端发出的写入会直接执行，不再弹窗，不允许删除、上传或覆盖。</small>
 </div></article>
-<div class="bar"><small>切换来源后请重新扫描。已生成文件不会被覆盖。</small><button class="primary" id="save">保存设置</button></div>
+<div class="bar"><small>一起保存扫描、媒体服务和 WebDAV 设置。</small><button type="button" data-i="check" id="check">测试已保存的连接</button><button class="primary" id="save">保存设置</button></div>
 </form></section>
 <dialog id="qr"><div class="bar"><h2>扫码登录 115</h2><button class="icon" id="closeQR" data-i="x" aria-label="关闭"></button></div>
 <div class="segments" id="devices"><button class="on" data-device="os_linux">Linux 端 · P3</button><button data-device="web">网页端</button></div><input id="device" type="hidden" value="os_linux">
@@ -276,4 +379,11 @@ $('tasks').onclick=()=>tab(false);$('review').onclick=()=>tab(true)
 $('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
 $('query').oninput=()=>{page=0;render()}
 setInterval(()=>{if(!$('desk').hidden&&!busy)Promise.all([refresh(),loadSchedule()]).catch(e=>$('error').textContent=e.message)},15000)
-</script><script src="/console.js"></script></body></html>
+</script>
+<dialog id="sortHistory" aria-label="整理记录">
+<div class="bar"><h2>整理记录</h2><button id="sortClose" class="icon" aria-label="关闭整理记录" data-i="x"></button></div>
+<div class="bar"><select id="historyFilter" aria-label="按整理状态筛选"><option value="">全部记录</option><option value="waiting">跟踪中</option><option value="review">待确认</option><option value="done">已处理</option><option value="skipped">已跳过</option><option value="failed">失败或待核对</option></select>
+<div class="right"><button id="sortReload">刷新记录</button><button id="sortCheck">立即检查</button></div></div>
+<small id="sortNote" role="status"></small><div id="sortLog"></div>
+</dialog>
+<script src="/console.js"></script><script src="/tools.js"></script><script src="/torrent.js"></script><script src="/offline.js"></script><script src="/automation.js"></script></body></html>

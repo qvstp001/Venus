@@ -19,6 +19,8 @@ from pydantic import BaseModel, Field
 from .cloud import Cloud
 from .dav import install_dav
 from .media import Scraper
+from .offline import install_offline
+from .automation import install_automation
 from .pipeline import Config, Pipeline, Problem, MAX_FILES
 
 
@@ -63,6 +65,7 @@ class FileView(BaseModel):
     cid: str = "0"
     q: str = Field(default="", max_length=120)
     offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=50, ge=1, le=100)
     sort: Literal["name", "time", "size", "type"] = "name"
     asc: bool = True
     first: bool = True
@@ -72,7 +75,14 @@ class FileView(BaseModel):
 class Selection(BaseModel):
     account: str
     query: FileView
-    ids: list[str] = Field(max_length=50)
+    ids: list[str] = Field(max_length=100)
+
+
+class Playback(BaseModel):
+    account: str
+    id: str
+    query: FileView | None = None
+    review: str = ""
 
 
 class Pin(BaseModel):
@@ -173,6 +183,7 @@ def create_app(config=None, transport=None):
 
     async def monitor():
         next_check = 0
+        downloads_due = time() + 15
         wake = app.state.wake
         while True:
             cloud = app.state.cloud
@@ -180,12 +191,18 @@ def create_app(config=None, transport=None):
                 next_check = time() + cloud.poll
             due = cloud.options["next_run"]
             deadlines = [d for d in (due, next_check) if d]
+            if cloud.writable():
+                deadlines.append(downloads_due)
             timeout = max(0.1, min(deadlines)-time()) if deadlines else None
             try:
                 await asyncio.wait_for(wake.wait(), timeout=timeout)
                 wake.clear()
                 next_check = 0
             except TimeoutError:
+                if cloud.writable() and time() >= downloads_due:
+                    downloads_due = time()+30
+                    with suppress(HTTPException):
+                        await asyncio.to_thread(run, cloud.offline.automation.poll)
                 if next_check and time() >= next_check:
                     with suppress(HTTPException):
                         await asyncio.to_thread(run, sync)
@@ -245,6 +262,22 @@ def create_app(config=None, transport=None):
     def styles():
         return FileResponse(Path(__file__).with_name("console.css"), media_type="text/css")
 
+    @app.get("/tools.js")
+    def tools_script():
+        return FileResponse(Path(__file__).with_name("tools.js"), media_type="text/javascript")
+
+    @app.get("/offline.js")
+    def offline_script():
+        return FileResponse(Path(__file__).with_name("offline.js"), media_type="text/javascript")
+
+    @app.get("/automation.js")
+    def automation_script():
+        return FileResponse(Path(__file__).with_name("automation.js"), media_type="text/javascript")
+
+    @app.get("/torrent.js")
+    def torrent_script():
+        return FileResponse(Path(__file__).with_name("torrent.js"), media_type="text/javascript")
+
     @app.get("/api/settings", dependencies=auth)
     def settings():
         return app.state.cloud.settings()
@@ -297,6 +330,10 @@ def create_app(config=None, transport=None):
     @app.post("/api/files/strm", dependencies=auth)
     def quick_preview(selection: Selection):
         return run(app.state.cloud.quick_preview, selection)
+
+    @app.post("/api/files/play", dependencies=auth)
+    def play_video(selection: Playback, user_agent: str = Header(default="Venus")):
+        return run(app.state.cloud.play_video, selection, user_agent)
 
     @app.get("/api/pins", dependencies=auth)
     def pins():
@@ -411,6 +448,8 @@ def create_app(config=None, transport=None):
             guard.release()
 
     install_dav(app, dav_request, Change)
+    install_offline(app, auth, run)
+    install_automation(app, auth, run)
     return app
 
 

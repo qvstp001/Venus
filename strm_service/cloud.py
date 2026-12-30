@@ -20,6 +20,7 @@ from qrcode import QRCode
 from qrcode.image.svg import SvgPathImage
 
 from .pipeline import MAX_FILES, Open115, Problem, VIDEO, component, http_url
+from .offline import Offline
 
 QR = "https://qrcodeapi.115.com"
 WEB = "https://webapi.115.com"
@@ -68,6 +69,7 @@ class Cloud(Open115):
         self.original = service.cfg
         self.vault = Vault(service, key)
         self.account = self.vault.read("account")
+        self.offline = Offline(self)
         self.options = self.vault.read("options")
         self.pending = {}
         self.changes = {}
@@ -155,6 +157,8 @@ class Cloud(Open115):
             if (server, opts["mdc_inbox"]) != (self.options.get("mdc"), self.options.get("mdc_inbox")):
                 with closing(self.service.db()) as db:
                     db.execute("UPDATE jobs SET status='waiting' WHERE status IN ('queued','scraping')")
+        if self.options.get("writable") and not opts.get("writable"):
+            self.offline.automation.disable()
         self.options = opts
         self.review = None
         self.service.cfg = cfg
@@ -183,6 +187,8 @@ class Cloud(Open115):
                     emby_path=self.service.emby_path, mdc=self.options["mdc"], mdc_user=self.options["mdc_user"],
                     mdc_inbox=self.options["mdc_inbox"], has_mdc_password=bool(self.options["mdc_password"]),
                     writable=self.writable(), warning=self.vault.warning,
+                    offline_dir=self.vault.read("offline:" + account["id"]) if account else {},
+                    automation=self.offline.automation.settings(),
                     account=account.get("id", ""), device=DEVICES.get(account.get("device"), ""),
                     token_available=bool(os.getenv("VENUS_115_TOKEN")))
 
@@ -277,6 +283,7 @@ class Cloud(Open115):
         return commit(finish)
 
     def set_account(self, account):
+        self.offline.drafts.clear()
         changed = self.account and self.account.get("id") != account.get("id")
         if self.options.get("writable") or self.options.get("dav") or changed or (
                 self.options.get("sync_minutes") and not self.service.cfg.mount):
@@ -395,7 +402,8 @@ class Cloud(Open115):
         data = body.get("data")
         if not isinstance(data, list):
             raise Problem("115 目录响应异常，请稍后重试。")
-        parents = [str(node["cid"]) for node in body.get("path") or []] if not term else []
+        path = [] if term else body.get("path") or []
+        parents = [ident(node["cid"]) for node in path]
         if parents and parents[-1] != cid:
             raise Problem("115 返回了其他目录，请刷新后重试。")
         rows = []
@@ -412,16 +420,34 @@ class Cloud(Open115):
                              quality=quality,
                              modified=str(item.get("te") or item.get("t") or ""),
                              video=not folder and PurePosixPath(item["n"]).suffix.lower() in VIDEO,
-                             parent=str(item.get("pid" if folder else "cid", cid)),
+                             parent=str(item.get("pid" if folder else "cid", "" if term else cid)),
                              pc=item.get("pc") or item.get("pickcode") or ""))
         total = int(body.get("count", offset + len(rows)))
-        return dict(rows=rows, total=total, parents=parents)
+        crumbs = [dict(id=key, name=str(node.get("name") or node.get("n") or ""))
+                  for key, node in zip(parents, path) if key != "0"]
+        return dict(rows=rows, total=total, parents=parents, crumbs=crumbs)
 
     def browse(self, query):
         page = self.listing(**query.model_dump())
         for row in page["rows"]:
             row.pop("pc")
         return dict(page, account=self.account["id"])
+
+    def play_video(self, request, agent):
+        if not self.account or request.account != self.account["id"]:
+            raise Problem("账号已变更，请重新打开网盘。")
+        if bool(request.review) == bool(request.query):
+            raise Problem("请从文件列表或已完成的检查中选择视频。")
+        if request.review:
+            state = self.current_review(request.review)
+            row = None if state["queue"] else state["files"].get(request.id)
+        else:
+            rows = self.listing(**request.query.model_dump())["rows"]
+            row = next((r for r in rows if r["id"] == request.id), None)
+        if not row or not row["video"] or not row["pc"]:
+            raise Problem("视频不可用，请刷新列表或重新检查目录。")
+        source = f'115:{request.account}:{row["id"]}'
+        return {"url": self.resolve(source, row["pc"], agent, row["size"])}
 
     def quick_preview(self, request):
         if not self.account or request.account != self.account["id"]:
@@ -448,7 +474,8 @@ class Cloud(Open115):
         token = secrets.token_urlsafe(24)
         self.review = dict(token=token, expires=monotonic()+900, recursive=request.recursive,
                            queue=deque([(cid, PurePosixPath(), 0, None)]), seen={cid},
-                           files={}, empty=[], scanned=0, skipped=0)
+                           files={}, directories={cid: dict(id=cid, path=".", folder=True)},
+                           occupied=set(), scanned=0, skipped=0)
         return self.review_step(token)
 
     def current_review(self, token):
@@ -471,8 +498,6 @@ class Cloud(Open115):
                 or previous_total not in (None, total)):
             raise Problem("目录路径或文件数量发生变化，请重新检查。")
         queue.popleft()
-        if not total:
-            state["empty"].append(dict(id=cid, path=str(path), folder=True))
         if end < total:
             queue.appendleft((cid, path, end, total))
         else:
@@ -488,13 +513,17 @@ class Cloud(Open115):
                 raise Problem("条目超过 20000，请选择较小的子目录。")
             if not component(name) or len(str(path / name)) > 3072:
                 state["skipped"] += 1
+                state["occupied"].add(cid)
                 continue
             if row["folder"]:
                 if state["recursive"] and name.casefold() not in self.service.cfg.exclude:
+                    state["directories"][fid] = dict(id=fid, path=str(path / name), parent=cid, folder=True)
                     queue.append((fid, path / name, 0, None))
                 else:
                     state["skipped"] += 1
+                    state["occupied"].add(cid)
             else:
+                state["occupied"].add(cid)
                 state["files"][fid] = dict(row, path=str(path / name))
         state["expires"] = monotonic() + 900
         result = dict(token=token, done=not queue, scanned=state["scanned"],
@@ -504,7 +533,13 @@ class Cloud(Open115):
             counts = Counter((r["sha1"], r["size"]) for r in files if r["sha1"] and r["size"] is not None)
             result["rows"] = [dict({k:v for k,v in r.items() if k != "pc"},
                                    copies=counts[(r["sha1"], r["size"])]) for r in files]
-            result["empty"] = state["empty"]
+            # Parents are inserted before children. Never classify a skipped subtree as empty.
+            dirs, occupied = state["directories"], state["occupied"]
+            for key, node in reversed(dirs.items()):
+                if key in occupied and "parent" in node:
+                    occupied.add(node["parent"])
+            result["empty"] = [dict(node, outer="parent" not in node or node["parent"] in occupied)
+                               for key, node in dirs.items() if key not in occupied]
         return result
 
     def review_preview(self, token, ids):

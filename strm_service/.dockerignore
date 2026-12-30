@@ -5,6 +5,12 @@
 !cloud.py
 !dav.py
 !console.js
+!tools.js
+!offline.js
+!offline.py
+!automation.py
+!automation.js
+!torrent.js
 !console.css
 !index.html
 !requirements.txt

@@ -1,6 +1,6 @@
 # Venus Docker Web 开发交接
 
-当前主线是 115 文件管理、STRM、MDC-NG 和 Emby 联动。主要代码都在 [strm_service](../strm_service/)。只开发 Web 版时，准备 Git 和 Podman 即可，无需安装 Flutter、Android SDK、Node.js 或单独的 Python。
+当前主线是 115 文件管理、云下载与自动整理、STRM、MDC-NG 和 Emby 联动。主要代码都在 [strm_service](../strm_service/)。下文使用 Git 和 Podman 启动独立开发实例。运行种子解析测试还需要 Node.js。使用 Docker Compose 部署或升级请看[仓库首页](../README.md#docker-快速部署)。
 
 ## 新电脑第一次运行
 
@@ -21,10 +21,10 @@ podman build -t localhost/venus-dev:local .
 
 ```powershell
 $src = (Get-Location).Path
-podman run --rm --network none -v "${src}:/app/strm_service:ro" localhost/venus-dev:local python -B -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media
+podman run --rm --network none -v "${src}:/app/strm_service:ro" localhost/venus-dev:local python -B -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media strm_service.test_offline
 ```
 
-当前基线为 30 项通过。若提示找不到测试模块，检查 Podman 虚拟机能否读取项目目录。也可以在 Python 3.14 虚拟环境安装 `strm_service/requirements.txt` 后，从仓库根目录执行上面的 `python -B -m unittest ...` 部分。
+在安装 Node.js 的环境中可另运行 `node --test test_torrent.cjs` 检查种子解析。若提示找不到测试模块，检查 Podman 虚拟机能否读取项目目录。也可以在 Python 3.14 虚拟环境安装 `strm_service/requirements.txt` 后，从仓库根目录执行上面的 `python -B -m unittest ...` 部分。
 
 ### 启动独立开发实例
 
@@ -52,6 +52,9 @@ podman logs --tail 20 venus-dev
 | 需要处理的功能 | 入口 | 回归测试 |
 | --- | --- | --- |
 | Web 页面、设置和网盘交互 | [index.html](../strm_service/index.html)、[console.js](../strm_service/console.js)、[console.css](../strm_service/console.css) | 浏览器分别检查桌面、手机宽度和保存后回显 |
+| 百宝箱、目录检查和播放 | [tools.js](../strm_service/tools.js)、[cloud.py](../strm_service/cloud.py) | `test_cloud`、浏览器检查目录切换和播放 |
+| 云下载、批量提交和种子选片 | [offline.py](../strm_service/offline.py)、[offline.js](../strm_service/offline.js)、[torrent.js](../strm_service/torrent.js) | `test_offline`、`node --test test_torrent.cjs` |
+| 下载完成后整理、Webhook 和提交记录 | [automation.py](../strm_service/automation.py)、[automation.js](../strm_service/automation.js)、[web.py](../strm_service/web.py) | `test_offline` |
 | FastAPI 路由、管理鉴权、后台调度和播放跳转 | [web.py](../strm_service/web.py) 的 `create_app`、`monitor`、`play` | `test_flow`、`test_media` |
 | Linux 扫码、115 文件操作、会话和原文件地址 | [cloud.py](../strm_service/cloud.py) 的 `Cloud`、`Vault` | `test_cloud`、`test_media` |
 | 预览、增量生成、SQLite 任务、成品匹配与 Emby 确认 | [pipeline.py](../strm_service/pipeline.py) 的 `Pipeline` | `test_flow`、`test_media` |
@@ -71,6 +74,7 @@ podman logs --tail 20 venus-dev
 
 ## 下一步验收
 
+- 使用有权下载的公开多文件种子验证选片，确认保存目录中只有所选文件。先用预览模式核对整理计划，再测试移动、改名和同名冲突。用同一个 `request_id` 和请求体重复调用 Webhook，核对 115 只收到一批任务。
 - 已在 Podman 中用真实 MDC-NG 和 Emby 4.10.3.0 验证过自动提交、移动及改名、NFO 生成、定时刷新和按路径确认。元数据站点、115 会话与下载数据在隔离环境中模拟。
 - 优先使用有权访问的真实 115 大文件验证 HEAD、跳转、拖动续播及过期后重新播放。模拟测试已验证 12 GiB 文件在 6 GiB 处的 `302 → 206`。Linux 端扫码可能让其他同端会话下线。
 - 主动提交时关闭 MDC-NG 对同一目录的监控。用一条测试视频确认 `scraping → settling → sent → indexed`。只出现 `sent` 时检查 Emby 成品路径、扫描进度与库 ID。

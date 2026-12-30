@@ -59,7 +59,7 @@ class CloudFlow(unittest.IsolatedAsyncioTestCase):
                 rows = [row for row in rows if url.params["search_value"] in row["n"]]
             start = int(url.params["offset"])
             return httpx.Response(200, json=dict(state=True, data=rows[start:start+int(url.params["limit"])],
-                                                count=len(rows), path=[dict(cid=x) for x in path]))
+                                                count=len(rows), path=[dict(cid=x, name={"55":"电影","77":"素材"}.get(x,"")) for x in path]))
         elif url.path == "/files/download":
             self.assertEqual(url.params["pickcode"], "privatecode")
             return httpx.Response(200, json=dict(state=True, file_url="https://cdn.invalid/test.mp4"))
@@ -159,6 +159,45 @@ class CloudFlow(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((self.cfg.inbox/"素材"/"副本.strm").is_file())
         await self.client.post("/api/disconnect")
         self.assertEqual((await self.client.post(url+"/strm", json={"ids":["901"]})).status_code,409)
+        self.assertFalse(self.writes)
+
+    async def test_file_page_and_authenticated_playback(self):
+        await self.login()
+        view = dict(cid="55", limit=1)
+        page = await self.client.get("/api/files", params=view)
+        self.assertEqual(len(page.json()["rows"]), 1)
+        self.assertEqual(page.json()["crumbs"], [dict(id="55", name="电影")])
+        for limit in (0, 101):
+            self.assertEqual((await self.client.get("/api/files", params=dict(view, limit=limit))).status_code, 422)
+        url = "/api/files/play"
+        body = dict(account=self.uid, query=view, id=self.video["fid"])
+        self.assertEqual((await self.client.post(url, json=body, headers={"Authorization":""})).status_code, 401)
+        for patch in [dict(id="77"), dict(query=dict(view, offset=1)), dict(account="999"), dict(review="bad")]:
+            self.assertEqual((await self.client.post(url, json=dict(body, **patch))).status_code, 409)
+        response = await self.client.post(url, json=body, headers={"User-Agent":"TestPlayer"})
+        self.assertEqual(response.json(), {"url":"https://cdn.invalid/test.mp4"})
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.calls[-1].headers["user-agent"], "TestPlayer")
+        self.assertFalse(self.writes)
+
+    async def test_recursive_empty_and_review_playback(self):
+        await self.login()
+        self.folders["77"] = [dict(cid="79", pid="77", n="空")]
+        self.folders["79"] = []
+        self.folders["55"].append(dict(cid="80", pid="55", n="protected"))
+        review = (await self.client.post("/api/review", json=dict(account=self.uid, cid="55"))).json()
+        body = dict(account=self.uid, review=review["token"], id=self.video["fid"])
+        play = "/api/files/play"
+        self.assertEqual((await self.client.post(play, json=body)).status_code, 409)
+        while not review["done"]:
+            review = (await self.client.post("/api/review/"+body["review"]+"/next")).json()
+        self.assertEqual([(d["id"], d["outer"]) for d in review["empty"]], [("77",True), ("79",False)])
+        self.assertEqual((await self.client.post(play, json=body)).status_code, 200)
+        self.assertEqual((await self.client.post(play, json=dict(body,id="79"))).status_code, 409)
+        self.folders["55"] = [dict(cid="80", pid="55", n="protected")]
+        review = (await self.client.post("/api/review", json=dict(account=self.uid, cid="55"))).json()
+        self.assertEqual(review["empty"], [])
+        self.assertEqual((await self.client.post(play, json=body)).status_code, 409)
         self.assertFalse(self.writes)
 
     async def test_review_filter_limits_and_account(self):

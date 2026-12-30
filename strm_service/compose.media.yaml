@@ -1,0 +1,36 @@
+# Optional overlay for a new installation. Existing servers can be configured directly in Venus.
+services:
+  mdc:
+    image: docker.io/mdcng/mdc:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9208:9208"
+    environment:
+      PUID: ${MEDIA_UID:-1000}
+      PGID: ${MEDIA_GID:-1000}
+      MDC_USERNAME: ${MDC_USERNAME:?set MDC_USERNAME}
+      MDC_PASSWORD: ${MDC_PASSWORD:?set MDC_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - mdc-config:/config
+      - type: bind
+        source: ${MEDIA_DIR:?set parent directory of inbox and library}
+        target: /media
+        bind:
+          create_host_path: false
+  emby:
+    image: docker.io/emby/embyserver:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8096:8096"
+    volumes:
+      - emby-config:/config
+      - type: bind
+        source: ${LIBRARY_DIR:?set library}
+        target: /media/library
+        read_only: true
+        bind:
+          create_host_path: false
+volumes:
+  mdc-config:
+  emby-config:

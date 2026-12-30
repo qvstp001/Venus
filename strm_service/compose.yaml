@@ -1,0 +1,44 @@
+services:
+  venus:
+    build: .
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8787/', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    ports:
+      - "${VENUS_BIND:-127.0.0.1}:8787:8787"
+    environment:
+      VENUS_ADMIN_KEY: ${VENUS_ADMIN_KEY:?set a management key}
+      VENUS_INBOX: /media/inbox
+      VENUS_LIBRARY: /media/library
+      VENUS_STATE: /state
+      VENUS_PLAY_BASE: ${VENUS_PLAY_BASE:-}
+      VENUS_MOUNT: ${VENUS_MOUNT:-}
+      VENUS_CID: ${VENUS_CID:-}
+      VENUS_115_TOKEN: ${VENUS_115_TOKEN:-}
+      VENUS_RECURSIVE: ${VENUS_RECURSIVE:-0}
+      VENUS_EXCLUDE: ${VENUS_EXCLUDE:-爱葵}
+      VENUS_POLL_SECONDS: ${VENUS_POLL_SECONDS:-60}
+      EMBY_URL: ${EMBY_URL:-}
+      EMBY_LIBRARY_ID: ${EMBY_LIBRARY_ID:-}
+      EMBY_API_KEY: ${EMBY_API_KEY:-}
+    volumes:
+      - type: bind
+        source: ${INBOX_DIR:?set inbox}
+        target: /media/inbox
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LIBRARY_DIR:?set library}
+        target: /media/library
+        read_only: true
+        bind:
+          create_host_path: false
+      - ${SOURCE_DIR:-empty-source}:/source:ro
+      - venus-state:/state
+volumes:
+  empty-source:
+  venus-state:

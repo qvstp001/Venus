@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Venus · 网盘管理</title>
+<link rel="stylesheet" href="/console.css">
+<body>
+<aside id="side" hidden>
+<div class="bar"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#3068ef"/><path d="m8 10 9 17h2l9-17h-5l-5 10-5-10Z" fill="white"/><circle cx="18" cy="11" r="2.4" fill="#98e5ff"/></svg>Venus</div><button id="lock" hidden title="锁定工作台" aria-label="锁定工作台" data-i="lock"></button></div>
+<nav id="menu">
+<button data-pane="cloud" data-i="drive">全部文件</button>
+<button data-pane="pins" data-i="star">常用目录</button>
+<button data-pane="recent" data-i="clock">最近访问</button>
+<button data-pane="desk" data-i="layers">STRM 入库</button>
+<button data-pane="reviewPane" data-i="check">目录检查</button>
+<button data-pane="settings" data-i="settings">系统设置</button>
+</nav>
+<div id="shortcuts"></div>
+<button id="profile"><span class="avatar">115</span><span><b id="accountName">未连接</b><small id="accountInfo">管理账号</small></span><i data-i="more"></i></button>
+</aside>
+<main>
+<div id="feedback" hidden role="status"></div>
+<section id="cloud" hidden>
+<div class="bar title"><h1 id="cloudTitle">全部文件</h1>
+<div class="search" id="findBox" hidden><button id="searchFiles" title="搜索" aria-label="搜索" data-i="search"></button><input id="term" type="text" aria-label="搜索网盘" placeholder="搜索当前目录及子目录" maxlength="120"><button id="resetFiles" aria-label="清除搜索" title="清除搜索" data-i="x" hidden></button><kbd id="keyHint">Ctrl K</kbd></div>
+</div>
+<article id="intro">
+<div class="cloudArt"><i data-i="drive"></i></div>
+<h2>连接 115 网盘</h2>
+<p>打开 115 App 扫码，浏览和整理网盘文件。<br>登录后默认只读，可直接预览 STRM。</p>
+<button id="sign115" class="primary" data-i="qr">扫码登录</button>
+<small>支持 Linux 端和网页端，无需 AppID</small></article>
+<div id="files" hidden>
+<div id="sortTray" hidden>
+<div class="bar"><h2 data-i="move">快捷整理</h2><button id="closeSort" class="icon" data-i="x" aria-label="收起快捷整理"></button></div>
+<small id="sortHelp"></small>
+<div class="right" id="sortTargets"></div>
+</div>
+<div id="filePath" class="bar">
+<div class="right"><button id="backdir" class="icon" title="上一级" aria-label="上一级" data-i="back"></button><button class="icon" id="reloadFiles" title="刷新" aria-label="刷新" data-i="refresh"></button>
+<div id="trail"></div><button id="pinDir" class="icon" data-i="star" title="加入常用目录" hidden></button></div>
+<div class="right"><small id="currentId"></small><button class="link" id="showSort" data-i="move">快捷整理</button><button class="link" id="history" data-i="clock">移动记录</button></div>
+</div>
+<div class="bar tools"><div class="right" id="actions">
+<button class="primary" id="quick" data-i="layers">预览 STRM</button>
+<button id="inspectDir" hidden data-i="check">目录检查</button>
+<button id="mkdir" data-i="add">新建目录</button><button id="useFolder" data-i="target">设为扫描目录</button>
+<button id="rename" data-i="edit" hidden>改名</button><button id="move" data-i="move" hidden>移动</button>
+<button class="link" id="unpick" hidden>取消选择</button></div>
+<div class="right" id="display">
+<select id="kind" aria-label="筛选文件类型"><option value="all">全部类型</option><option value="folder">文件夹</option><option value="video">视频</option><option value="subtitle">字幕</option><option value="audio">音频</option><option value="image">图片</option><option value="document">文档</option><option value="archive">压缩包</option></select>
+<div class="popupAnchor"><button id="order" data-i="sort">排序</button>
+<div id="orderPanel" class="pop" hidden>
+<label>排序方式<select id="sort"><option value="name">名称</option><option value="time">修改时间</option><option value="size">大小</option><option value="type">类型</option></select></label>
+<label>显示顺序<select id="direction"><option value="asc">升序</option><option value="desc">降序</option></select></label>
+<label class="line"><input type="checkbox" id="foldersFirst" checked>文件夹置顶</label>
+</div></div>
+<div class="segments"><button id="listMode" data-i="list" class="on" title="列表视图" aria-label="列表视图"></button><button id="gridMode" data-i="grid" title="网格视图" aria-label="网格视图"></button></div>
+</div></div>
+<div id="fileHint"></div>
+<div class="scroll"><table id="fileTable"><thead><tr><th><input id="every" type="checkbox" aria-label="全选当前页"></th><th><button data-order="name">名称</button></th><th><button data-order="size">大小</button></th><th><button data-order="time">修改时间</button></th><th>操作</th></tr></thead><tbody id="driveRows"></tbody></table></div>
+<footer class="bar"><small id="fileCount"></small><div class="right"><button id="lastFiles">上一页</button><button id="moreFiles">下一页</button></div></footer>
+</div>
+<div id="places" hidden><p id="placeNote"></p><div id="placeRows"></div></div>
+</section>
+<div id="context" class="pop" hidden></div>
+<dialog id="info"><div class="bar"><h2>文件详情</h2><button class="icon" data-i="x" aria-label="关闭" id="closeInfo"></button></div><dl id="details"></dl><button id="copyId" data-i="copy">复制 ID</button></dialog>
+<dialog id="account"><div class="bar"><h2>115 账号</h2><button class="icon" data-i="x" aria-label="关闭" id="closeAccount"></button></div>
+<p id="identity"></p><div class="right"><button id="reconnect" class="primary" data-i="qr">重新扫码</button><button id="leave115">断开账号</button></div></dialog>
+<section id="reviewPane" hidden>
+<div class="bar title"><h1>目录检查</h1><button id="pickReview" data-i="folder">去网盘选目录</button></div>
+<article class="reviewSource">
+<div class="bar"><div><h2 id="reviewName">尚未选择目录</h2><small id="reviewScope"></small></div>
+<div class="right"><label class="line"><input id="deep" type="checkbox" checked>包含子目录</label>
+<button id="reviewRun" class="primary" data-i="search">开始检查</button><button hidden id="reviewStop">停止</button></div></div>
+<p id="reviewStatus" role="status"></p>
+</article>
+<div id="reviewData" hidden>
+<div id="reviewTypes">
+<button data-group="all" class="on">全部文件<b></b></button><button data-group="video">视频<b></b></button>
+<button data-group="duplicate">重复文件<b></b></button><button data-group="empty">空目录<b></b></button>
+</div>
+<article class="reviewResults">
+<div id="reviewFilters" class="right">
+<input type="search" id="reviewKeyword" placeholder="搜索文件名或路径" aria-label="搜索文件名或路径">
+<input id="reviewExt" placeholder="文件后缀" aria-label="按后缀筛选" title="例如 mkv,mp4">
+<select id="reviewQuality" aria-label="画质筛选"><option value="">全部画质</option><option>原画</option><option>4K</option><option>1080P</option><option>超清</option><option>高清</option><option>标清</option><option>未知</option></select>
+<select id="reviewSort" aria-label="结果排序"><option value="name">路径顺序</option><option value="seconds">时长从长到短</option><option value="short">时长从短到长</option><option value="size">大小从大到小</option><option value="hash">按重复组</option></select>
+<input type="number" min="0" id="reviewMin" placeholder="最小 MiB" aria-label="最小 MiB"><input type="number" min="0" id="reviewMax" placeholder="最大 MiB" aria-label="最大 MiB">
+<button id="reviewReset" class="link">重置筛选</button>
+</div>
+<div class="bar reviewActions"><div class="right"><button id="reviewChoose">选中筛选后的视频</button><button id="reviewUnique">每组仅选一个</button><button id="reviewClear" class="link">清空</button></div>
+<div class="right"><button id="reviewExport">导出 SHA1 CSV</button><button class="primary" id="reviewPreview">预览 STRM</button></div></div>
+<small id="reviewNote"></small>
+<div class="scroll"><table id="reviewTable"><thead><tr><th></th><th>相对路径</th><th>大小</th><th>时长</th><th>画质</th><th>检查结果</th></tr></thead><tbody id="reviewRows"></tbody></table></div>
+<footer class="bar"><small id="reviewCount"></small><div class="right"><button id="reviewPrev">上一页</button><button id="reviewNext">下一页</button></div></footer>
+</article></div></section>
+<section id="settings" hidden>
+<div class="bar title"><h1>系统设置</h1><button data-i="check" id="check">测试已保存的连接</button></div>
+<p>设置立即生效，保存在当前容器的状态卷中。挂载路径由 Compose 管理。</p>
+<form id="options">
+<article><h2 data-i="drive">扫描来源</h2>
+<label>来源方式<select id="mode"><option value="cloud">115 网盘</option><option value="mount">只读挂载</option></select></label>
+<label id="cidField">115 目录 ID<input id="cid" inputmode="numeric" placeholder="在网盘里打开目录后选择，或手动填写"></label>
+<label>STRM 播放根地址<input id="base" placeholder="例如 http://192.168.1.20:8787"></label><small id="playHelp"></small>
+<label>跳过的子目录<input id="exclude" placeholder="用 | 分隔多个目录名"></label>
+<label class="line"><input type="checkbox" id="recursive">同时扫描子目录</label>
+<label>STRM 视频后缀<input id="extensions" placeholder="例如 mkv,mp4，留空包含所有支持的格式"></label>
+<div class="renameRules"><label>最小文件（MiB）<input type="number" min="0" id="min_mb" required></label><label>最大文件（MiB）<input type="number" min="0" id="max_mb" required></label></div>
+<small>0 表示不限。所有 STRM 预览都会使用这些条件。限制大小时会跳过大小未知的文件。</small>
+<label class="line"><input type="checkbox" id="writable">允许手动修改 115 网盘</label>
+<small>默认只读。写入仅用于已确认的新建、重命名和移动操作。生成 STRM 不改动网盘。</small>
+</article>
+<article><h2 data-i="layers">MDC-NG 与 Emby</h2>
+<p id="mounts"></p>
+<label>MDC-NG 服务地址<input type="url" id="mdcUrl" placeholder="http://mdc:9208"></label>
+<small>留空使用目录监控。填写后自动提交新增 STRM，请关闭 MDC-NG 对同一目录的监控，避免重复刮削。</small>
+<label>MDC-NG 看到的待刮削目录<input id="mdcInbox" placeholder="/media/inbox"></label>
+<div class="renameRules"><label>登录用户名<input id="mdcUser" autocomplete="off" placeholder="可选"></label><label>登录密码<input type="password" id="mdcPassword" autocomplete="new-password"></label></div>
+<small>未开启登录时两项留空。更换服务或账号需重填密码，清空地址保存后移除凭据。</small>
+<label>刮削结果检查间隔（秒）<input type="number" min="0" max="86400" id="poll" required></label>
+<small>10 至 86400 秒。主动刮削需开启检查，目录监控模式可填 0 关闭。</small>
+<label>Emby API 根地址<input type="url" id="embyUrl" placeholder="http://emby:8096/emby"></label>
+<label>Emby API 密钥<input type="password" id="embyKey" autocomplete="new-password"></label>
+<button type="button" id="readLibraries">读取 Emby 媒体库</button>
+<label id="libraryPicker" hidden>选择媒体库与挂载路径<select id="libraryOptions"></select></label>
+<label>目标媒体库 ID<input id="libraryId" placeholder="例如 123"></label>
+<label>Emby 看到的成品目录<input id="embyPath" placeholder="/media/library"></label>
+<small>填写后按完整路径确认是否已入库。留空只发送扫描请求。</small>
+<small>清空 Emby 地址并保存会停用通知并清除已保存的密钥。更换地址须重新填写密钥。</small>
+</article>
+<article><h2 data-i="clock">STRM 定时增量同步</h2>
+<label>同步间隔（分钟）<input type="number" min="0" max="10080" id="syncMinutes" required></label>
+<small>填 0 关闭。开启后，按上方来源和过滤条件定时扫描，自动将新增 STRM 写入待刮削目录。不会删除或覆盖已有文件。</small>
+<small>刮削结果检查单独计时。保存后可在 STRM 入库查看下次同步和运行记录。</small>
+</article>
+<article id="davSettings"><h2 data-i="drive">WebDAV · 115 网盘</h2>
+<label class="line"><input type="checkbox" id="davOn">启用 WebDAV</label>
+<small>仅支持扫码账号。请使用可信内网或 HTTPS。关闭后会清除独立口令。</small>
+<div id="davFields" hidden>
+<label>服务地址 · 用户名 venus<input readonly id="davUrl"></label>
+<label>挂载目录 ID<input id="davCid" inputmode="numeric" pattern="[0-9]+" placeholder="0 为整个 115 网盘"></label>
+<label>独立口令<input type="password" autocomplete="new-password" id="davKey" minlength="16" maxlength="128"></label>
+<small>16 至 128 位 ASCII 字符，不能含空格。不能与管理口令相同。</small>
+<label class="line"><input type="checkbox" id="davWrite">允许客户端新建目录、改名和移动</label>
+<small>需同时开启「允许手动修改 115 网盘」。客户端发出的写入会直接执行，不再弹窗，不允许删除、上传或覆盖。</small>
+</div></article>
+<div class="bar"><small>切换来源后请重新扫描。已生成文件不会被覆盖。</small><button class="primary" id="save">保存设置</button></div>
+</form></section>
+<dialog id="qr"><div class="bar"><h2>扫码登录 115</h2><button class="icon" id="closeQR" data-i="x" aria-label="关闭"></button></div>
+<div class="segments" id="devices"><button class="on" data-device="os_linux">Linux 端 · P3</button><button data-device="web">网页端</button></div><input id="device" type="hidden" value="os_linux">
+<p id="qrHelp">同端登录可能使胖5、115Lite 等已有会话下线。</p>
+<div class="qrBox"><img id="qrImage" hidden width="228" height="228" alt="115 登录二维码"></div>
+<p id="qrStatus" role="status"></p><button id="getQR" data-i="refresh">获取二维码</button></dialog>
+<dialog id="moveHistory"><div class="bar"><h2>移动记录</h2><button class="icon" id="closeHistory" data-i="x" aria-label="关闭"></button></div>
+<p>当前账号最近 50 次移动。撤销前会重新检查文件位置、名称与原目录冲突。</p>
+<div id="moveList"></div><p id="moveAlert" role="status"></p></dialog>
+<dialog id="change"><div class="bar"><h2 id="changeTitle"></h2><button id="closeChange">取消</button></div>
+<div id="inputs"></div><div id="difference"></div>
+<p id="changeNote" role="alert"></p><button class="primary" id="confirmChange">预览改动</button></dialog>
+<article id="login"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#3068ef"/><path d="m8 10 9 17h2l9-17h-5l-5 10-5-10Z" fill="white"/><circle cx="18" cy="11" r="2.4" fill="#98e5ff"/></svg>Venus</div><h1>登录工作台</h1><p>使用部署时设置的管理口令</p><form id="signin"><input aria-label="管理口令" placeholder="管理口令" type="password" autocomplete="current-password" required id="key"><button class="primary">进入工作台</button></form><div id="loginError" role="alert"></div></article>
+<section id="desk" hidden>
+<div class="bar title"><h1>STRM 入库</h1><div class="right"><button data-i="refresh" id="sync">检查刮削结果</button><button data-i="search" id="scan" class="primary">扫描来源</button></div></div>
+<p id="source"></p>
+<article id="schedule"><div class="bar"><div><h2 data-i="clock">增量同步</h2><small id="nextRun"></small></div>
+<div class="right"><button id="scheduleEdit">定时设置</button><button id="increment" data-i="refresh">立即增量同步</button></div></div>
+<details><summary id="logSummary">运行记录</summary><div id="runList"></div></details></article>
+<article class="stats"><div>已登记<strong id="total">0</strong></div><div>等待刮削<strong id="waiting">0</strong></div><div>待处理<strong id="attention">0</strong></div><div>已通知 Emby<strong id="sent">0</strong></div></article>
+<div id="message" role="status"></div><div id="error" role="alert"></div>
+<article><nav class="bar"><div class="tabs"><button id="tasks">入库任务</button><button id="review">生成预览</button></div>
+<div class="right"><input id="query" type="search" placeholder="搜索文件名或状态" aria-label="筛选"><button id="select" hidden>仅选筛选结果</button><button id="clear" hidden>清空</button><button class="primary" id="publish" hidden>生成 STRM</button></div></nav>
+<div class="scroll"><table><thead><tr><th id="first"></th><th id="second"></th><th>状态</th></tr></thead><tbody id="rows"></tbody></table></div>
+<footer class="bar"><small id="count"></small><div class="right"><button id="prev">上一页</button><button id="next">下一页</button></div></footer></article>
+<details><summary>目录与联动规则</summary><p id="dirs"></p>只读取源视频。MDC-NG 从待刮削目录整理到成品目录。两次检查确认 STRM 与 NFO 稳定后，才请求 Emby 扫描。“已通知”表示服务器接受了请求。</details>
+</section></main>
+<script>
+const $ = id => document.getElementById(id)
+let auth='', state={jobs:[]}, plan=null, preview=false, page=0, busy=false
+let selected=new Set()
+const labels={tracked:'已登记',create:'可生成',conflict:'同名跳过',waiting:'等待 MDC-NG',queued:'待提交刮削',scraping:'MDC-NG 处理中',uncertain:'请核对 MDC-NG 任务',missing:'待刮削文件异常',scrape_failed:'刮削失败',output:'等待成品',indexed:'Emby 已入库',nfo:'等待有效 NFO',settling:'文件稳定性检查',ready:'待通知 Emby',sent:'已通知 Emby',duplicate:'多份成品',error:'写入失败'}
+async function call(route,method='POST',body){
+ const res=await fetch('/api/'+route,{method,credentials:'omit',redirect:'error',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},body:body&&JSON.stringify(body)})
+ const data=await res.json()
+ if(!res.ok)throw Error(data.detail||'请求失败')
+ return data
+}
+function render(){
+ const jobs=state.jobs, all=preview?(plan?.rows||[]):jobs
+ $('total').textContent=jobs.length
+ const count=types=>jobs.filter(r=>types.includes(r.status)).length
+ $('waiting').textContent=count(['waiting','queued','scraping','output','nfo','settling'])
+ $('attention').textContent=count(['error','duplicate','ready','uncertain','scrape_failed','missing'])
+ $('sent').textContent=count(['sent','indexed'])
+ $('tasks').className=preview?'':'on';$('review').className=preview?'on':''
+ $('select').hidden=$('clear').hidden=$('publish').hidden=!preview||!plan?.counts.create
+ $('publish').textContent='生成已选 '+selected.size+' 项'
+ $('publish').disabled=busy||!selected.size
+ $('first').textContent=preview?'来源文件':'待刮削路径'
+ $('second').textContent=preview?'计划写入':'成品路径'
+ const q=$('query').value.toLowerCase()
+ const filtered=all.filter(r=>[r.name,r.target,r.result,labels[r.action||r.status]].join(' ').toLowerCase().includes(q))
+ $('select').onclick=()=>{selected=new Set(filtered.filter(r=>r.action==='create').map(r=>r.target));render()}
+ $('clear').onclick=()=>{selected.clear();render()}
+ const max=Math.max(1,Math.ceil(filtered.length/50))
+ page=Math.min(page,max-1)
+ $('rows').replaceChildren()
+ for(const r of filtered.slice(page*50,page*50+50)){
+  const tr=$('rows').insertRow(), status=r.action||r.status
+  const cell=tr.insertCell()
+  if(status==='create'){
+   const box=document.createElement('input')
+   box.type='checkbox';box.checked=selected.has(r.target);box.setAttribute('aria-label',r.name)
+   box.onchange=()=>{if(box.checked)selected.add(r.target);else selected.delete(r.target);render()}
+   cell.append(box)
+  }
+  cell.append(document.createTextNode(r.name))
+  tr.insertCell().textContent=r.target||r.result||'—'
+  const td=tr.insertCell();td.textContent=labels[status]
+  if(r.mdc_task && ['scrape_failed','scraping','output'].includes(status)) td.append(' #'+r.mdc_task)
+  if(status==='sent'&&state.verify) td.append(' · 待确认')
+  if(r.emby_item)td.append(' #'+r.emby_item)
+  if(['conflict','error','duplicate','uncertain','missing','scrape_failed'].includes(status))td.className='warn'
+  if(state.mdc && ['waiting','scrape_failed','uncertain','missing'].includes(status)){
+   const b=document.createElement('button');b.textContent='提交刮削'
+   b.onclick=()=>{if(confirm('请先在 MDC-NG 确认没有正在处理的同名任务。提交现有 STRM 刮削？'))act(async()=>{
+    await call('scrape/'+r.id);return '已加入提交队列，请查看任务状态。'
+   })};td.append(b)
+  }
+  if(status==='error'){
+   const b=document.createElement('button');b.textContent='重试';b.onclick=()=>act(()=>call('retry/'+r.id));td.append(b)
+  }
+ }
+ if(!filtered.length){
+  const cell=$('rows').insertRow().insertCell();cell.colSpan=3;cell.className='empty'
+  cell.textContent=q?'没有匹配结果':preview&&plan?'未发现可处理的视频':'点击「扫描来源」预览将生成的 STRM 文件'
+ }
+ $('count').textContent=filtered.length+' 项 · 第 '+(page+1)+' / '+max+' 页'
+ $('prev').disabled=!page;$('next').disabled=page+1>=max
+}
+function tab(which){preview=which;page=0;$('query').value='';render()}
+async function refresh(){
+ state=await call('jobs','GET')
+ $('source').textContent=state.source+'　→　MDC-NG　→　'+(state.emby?'Emby 库 '+state.emby:'Emby 未配置')
+ $('dirs').textContent='待刮削目录　'+state.inbox+'　　成品目录　'+state.library
+ $('error').textContent=state.error
+ render()
+}
+async function act(fn){
+ if(busy)return
+ busy=true
+ const controls=['scan','sync','publish','increment']
+ controls.forEach(id=>$(id).disabled=true)
+ $('error').textContent='';$('message').textContent='正在处理…'
+ try{const msg=await fn();await refresh();$('message').textContent=typeof msg==='string'?msg:'已重试'}
+ catch(e){$('message').textContent='';$('error').textContent=e.message}
+ finally{busy=false;controls.forEach(id=>$(id).disabled=false);render()}
+}
+$('signin').onsubmit=async e=>{
+ e.preventDefault();auth=$('key').value;$('key').value=''
+ try{await refresh();await initConsole();$('login').hidden=true;$('lock').hidden=false}
+ catch(e){auth='';$('loginError').textContent=e.message}
+}
+$('lock').onclick=()=>location.reload()
+$('scan').onclick=()=>act(async()=>{
+ plan=null;selected.clear();tab(true);plan=await call('preview')
+ selected=new Set(plan.rows.filter(r=>r.action==='create').map(r=>r.target));tab(true)
+ const c=plan.counts
+ return '可生成 '+(c.create||0)+' 项，已登记 '+(c.tracked||0)+' 项，同名跳过 '+(c.conflict||0)+' 项，规则过滤 '+plan.filtered+' 项。仅预览，尚未写入。'
+})
+$('publish').onclick=()=>act(async()=>{
+ const result=await call('publish','POST',{id:plan.id,targets:[...selected]});plan=null;selected.clear();tab(false)
+ return '已生成 '+result.written+' 项，跳过 '+result.skipped+' 项，失败 '+result.failed+' 项。'
+})
+$('sync').onclick=()=>act(async()=>{const r=await call('reconcile');tab(false);return '本次已通知 Emby '+r.notified+' 项。'})
+$('tasks').onclick=()=>tab(false);$('review').onclick=()=>tab(true)
+$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()}
+$('query').oninput=()=>{page=0;render()}
+setInterval(()=>{if(!$('desk').hidden&&!busy)Promise.all([refresh(),loadSchedule()]).catch(e=>$('error').textContent=e.message)},15000)
+</script><script src="/console.js"></script></body></html>

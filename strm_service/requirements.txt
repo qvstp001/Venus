@@ -1,0 +1,6 @@
+fastapi==0.169.1
+httpx==0.29.0
+uvicorn==0.58.0
+qrcode==8.3
+cryptography==48.0.1
+p115cipher==0.0.6

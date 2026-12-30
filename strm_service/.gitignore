@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.env
+*.sqlite*
+*.db
+*.strm
+admin-key.txt
+.venv/
+inbox/
+library/
+__pycache__/
+state/

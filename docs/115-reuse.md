@@ -2,7 +2,7 @@
 
 > 本文保留早期技术选型和离线实验。当前实现以 [Docker Web 开发交接](docker-web-development.md) 和 [部署说明](../strm_service/README.md) 为准。Web 版采用 FastAPI 和原生 JavaScript，默认使用 Linux 端扫码，另支持已有开放平台令牌。大文件取址使用 p115cipher。下文的 Vue 和 SDK 方案仅作历史参考。
 
-先用 Vue 3 / TypeScript 做 Web 界面，保留现有 Flutter 客户端。第一版只串起选账号、浏览目录、搜索、选集和播放。把 115 请求放在服务端，Web 和 Flutter 共用一套接口。片名识别和字幕解析可先在浏览器中运行，避免为几个纯函数增加常驻 Node 服务。
+早期方案计划先实现选账号、浏览目录、搜索、选集和播放。115 请求由服务端发起，片名识别和字幕解析可在浏览器中运行。
 
 ## 本地快照
 
@@ -43,7 +43,7 @@
 | 播放 | `P115OpenClient.fs_video`，第 3959 行 | 模拟验证 local=0 和 local=1 的请求及 User-Agent 透传。HLS 与原画的实际可用性需实测 |
 | 字幕、离线任务 | `fs_video_subtitle`、`clouddownload_task_list`、`clouddownload_task_add_urls` | 仅读源码。先核对账号能力，再实现写操作，避免重试重复提交 |
 
-浏览器与 Flutter 端统一接收 `{accountId, id, parentId, name, isDir, size}`，三个 ID 都用字符串。保留服务端内部的 pickcode 映射。用 `(accountId, id)` 索引网盘对象，用户进度额外按 Venus 用户隔离。播放时再申请短期地址，避免把 URL 当成媒体主键。对需要特定请求头的流，在服务端校验文件访问权限和上游地址后转发，保留 Range、Content-Range 和 206 响应。
+浏览器接收 `{accountId, id, parentId, name, isDir, size}`，三个 ID 都用字符串。保留服务端内部的 pickcode 映射。用 `(accountId, id)` 索引网盘对象，用户进度额外按 Venus 用户隔离。播放时再申请短期地址，避免把 URL 当成媒体主键。对需要特定请求头的流，在服务端校验文件访问权限和上游地址后转发，保留 Range、Content-Range 和 206 响应。
 
 ### 不宜直接移植的部分
 
@@ -51,7 +51,6 @@
 - **油猴应用与重复文件清理**。115master 的 `packages/drive115/src/core/deps.ts` 要求两套请求对象，并依赖工作区内的 shared 包。`apps/monkey/src/utils/mediaIndex/deduplicator.ts` 又依赖标记、分段与评分规则。首版先列出疑似重复项，不自动删除。
 - **多账号、刮削与进度存储**。115-yingshiku 的 `lib/n115.js:12,57,92` 使用一个 Cookie 文件及模块级缓存。`lib/meta.js` 和 `lib/progress.js` 采用本地 JSON。可以参考字段与查找流程，账号凭据、元数据和进度改由独立服务管理，进度存 SQLite。
 - **只读扫描**。SDK 的 `p115client/client.py:2488` 中，取 `pickcode_stable_point` 遇到本地缓存缺失时会尝试创建“云下载”目录。只读流程直接使用列表返回的 pickcode，避免触发该属性。
-- **现有 Venus**。`lib/emby.dart` 的 `MediaItem` 可以参考，`lib/player.dart:42` 直接调用 Emby。后续将播放入口抽成按来源获取播放地址和请求头的接口，让 Emby 和 Venus Web API 各自实现，沿用 Flutter 和 media_kit。
 
 ### 依赖与分发前核对
 

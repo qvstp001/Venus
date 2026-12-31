@@ -152,8 +152,33 @@
 </article></div></section>
 <section id="settings" hidden>
 <div class="bar title"><h1>系统设置</h1><div class="search" data-i="search"><input type="search" id="settingsSearch" placeholder="搜索设置" aria-label="搜索设置"></div></div>
-<div class="tabs" id="settingTabs"><button data-category="local">个性化</button><button data-category="files">文件设置</button><button data-category="offline">离线设置</button><button data-category="source">扫描与同步</button><button data-category="media">媒体服务</button><button data-category="dav">WebDAV</button></div>
+<div class="tabs" id="settingTabs"><button data-category="local">个性化</button><button data-category="files">文件设置</button><button data-category="offline">离线设置</button><button data-category="source">扫描与同步</button><button data-category="media">媒体服务</button><button data-category="proxy">Emby 302 反代</button><button data-category="dav">WebDAV</button></div>
 <p id="noSettings" hidden>未找到相关设置，试试“排序”或“同步”。</p>
+<form id="proxyPrefs" hidden>
+<article data-section="proxy">
+<div class="bar"><h2 data-i="layers">Emby 302 反代</h2><span id="pxState">读取中</span></div>
+<label class="line"><input type="checkbox" id="pxEnabled">启用 Emby 反向代理</label>
+<label>Emby 服务器根地址<input id="pxOrigin" type="url" placeholder="http://emby:8096" maxlength="512" autocomplete="off"></label>
+<small>填写 Venus 容器能访问的 Emby 地址。宿主机可使用 http://host.containers.internal:8096。使用播放器自己的登录凭据。</small>
+<div class="bar"><button type="button" id="pxUse">沿用媒体服务地址</button><button type="button" id="pxTest" data-i="check">测试连接</button></div>
+<label>播放器连接地址（默认端口）<input readonly id="pxUrl"></label>
+<small>在 Emby 客户端添加此服务器。跨设备使用时，请先单独映射 8788 并配置内网地址或 HTTPS。</small>
+</article>
+<article data-section="proxy">
+<h2 data-i="play">115 原画直链</h2>
+<label class="line"><input type="checkbox" id="pxDirect">静态原画播放优先使用 302 跳转</label>
+<small id="pxBinding"></small>
+<div id="pxRules">
+<label>直链缓存时间（秒）<input type="number" min="0" max="600" required id="pxTtl" value="60"></label>
+<small>0 关闭缓存，最长 600 秒。每次播放都验证 Emby 权限。转码、字幕、未匹配或取址失败的请求由 Emby 处理。</small>
+<div class="bar"><h3>媒体路径映射</h3><button type="button" id="pxAdd" data-i="plus">添加映射</button></div>
+<small>将 Emby 中的挂载目录对应到 115 文件夹 ID。按最长路径优先匹配，目录结构与文件名须一致。已识别的 Venus STRM 无需添加。</small>
+<div id="pxRows"></div>
+</div>
+<div class="bar"><small id="pxStats"></small><button type="button" id="pxRefresh" data-i="refresh">刷新统计</button></div>
+</article>
+<div class="bar"><p id="pxNote" role="status"></p><button class="primary" id="pxSave">保存反代设置</button></div>
+</form>
 <div id="dlPrefs" hidden><article data-section="offline"><h2 data-i="download">离线设置 · 云下载</h2>
 <label>默认保存目录<button class="link" id="dlPrefDir" data-i="folder"></button></label>
 <small>选择即保存，仅用于当前账号在 Venus 新建的任务。文件页可直接下载到当前目录。</small>
@@ -386,4 +411,4 @@ setInterval(()=>{if(!$('desk').hidden&&!busy)Promise.all([refresh(),loadSchedule
 <div class="right"><button id="sortReload">刷新记录</button><button id="sortCheck">立即检查</button></div></div>
 <small id="sortNote" role="status"></small><div id="sortLog"></div>
 </dialog>
-<script src="/console.js"></script><script src="/tools.js"></script><script src="/torrent.js"></script><script src="/offline.js"></script><script src="/automation.js"></script></body></html>
+<script src="/console.js"></script><script src="/tools.js"></script><script src="/torrent.js"></script><script src="/offline.js"></script><script src="/automation.js"></script><script src="/proxy.js"></script></body></html>

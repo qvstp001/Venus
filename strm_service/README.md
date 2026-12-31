@@ -27,6 +27,19 @@ docker compose ps
 
 先备份 `.env` 和挂载在 `/state` 的状态卷。Git 部署在原目录运行 `git pull --ff-only`，然后重跑上面的三条命令。使用多份 Compose 文件时沿用原来的项目名和文件组合。确认 `venus` 显示 `healthy` 后刷新浏览器，检查账号、设置和历史任务。升级时不要执行 `docker compose down -v`，该命令会删除状态卷。
 
+## Emby 302 反代
+
+管理页仍在 8787。播放器使用独立端口 8788，默认只绑定宿主机回环地址。反代默认关闭，此时 8788 返回 503。使用新版镜像的默认启动命令 `python -m strm_service.server`，单独启动旧的 uvicorn 命令只提供管理页。Podman 手动部署加上 `-p 127.0.0.1:8788:8788`。Compose 部署可用 `VENUS_PROXY_BIND` 单独指定播放器端口绑定的内网 IP。跨设备连接时请使用可信内网或 HTTPS 网关，并支持 WebSocket、Range 和长连接。
+
+1. 进入「系统设置 → Emby 302 反代」，输入容器可达的 Emby 根地址，例如同一 Compose 网络下的 `http://emby:8096`。末尾的 `/emby` 会自动去除。自定义子路径暂不支持。可沿用「媒体服务」已保存的地址。点「测试连接」检查上游版本，此操作不保存配置。
+2. 勾选「启用 Emby 反向代理」。若只转发 Emby 请求，可关闭「静态原画播放优先使用 302 跳转」。使用直链时先在「全部文件」扫码登录 115，保存时绑定当前账号，无需开放网盘写权限。换账号后须重新保存。配置单独加密保存，修改后立即用于新请求。
+3. 已有挂载库可添加多条路径映射。例如把 Emby 中的 `/movies` 映射到 115 的电影目录 ID `55`，则 `/movies/系列/影片.mp4` 会在目录 55 下逐级精确查找 `系列/影片.mp4`。Windows 路径可用反斜杠。最长目录前缀优先，不接受整盘根路径。路径、名称、已知大小或版本不匹配时回退。Venus 生成的 STRM 可通过已登记的完整播放地址识别，也可通过同一 Emby 实例已确认入库的项目 ID 和成品路径识别。
+4. 点击「保存反代设置」，在播放器中把服务器地址改为 `http://127.0.0.1:8788`（其他设备请使用实际可达的地址），用原 Emby 账号登录。播放原画后点击「刷新统计」查看本次启动后的跳转、缓存命中和回退次数。
+
+普通网页、API、字幕、转码、HLS 和 WebSocket 转发到 Emby。对于带用户凭据的静态 `/Videos/{id}/stream[.扩展名]?Static=true` 和 `/Videos/{id}/original[.扩展名]`，包括带 `/emby` 前缀的请求，Venus 先用客户端会话向原播放地址发送 HEAD，再读取 PlaybackInfo 核对版本。不会代用管理员 API 密钥。只有映射成功且能拿到直链时才返回 302。直链按登录会话、媒体源和 User-Agent 隔离，默认缓存 60 秒，0 禁用。每次重验播放权限，缓存到期或收到 `Cache-Control: no-cache` 时重新取址。
+
+回退发生在返回 302 之前。跳转后由播放器直接连接 115，若播放器不支持跨域跳转、不能保持 User-Agent 和 Range 或直链在播放期间失效，Venus 无法代收 115 的错误。可重新发起播放、关闭缓存或关闭直链。客户端跨域跳转时应移除 Emby 登录头。请勿公开带登录参数的播放地址、直链或网关日志。
+
 ## 115 扫码与文件管理
 
 1. 使用管理口令进入「全部文件」，点击「扫码登录」。默认使用 Linux 端（os_linux，P3），也可切换到网页端。同端登录可能使胖5、115Lite 等已有会话下线。用自己的 115 App 扫码确认。刷新二维码后旧码失效。无需开放平台 AppID。
@@ -198,7 +211,7 @@ EMBY_API_KEY=
 从仓库根目录运行以下测试。容器内运行 Python 测试的方法见[开发交接指南](../docs/docker-web-development.md#先跑离线测试)。
 
 ```sh
-python -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media strm_service.test_offline
+python -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media strm_service.test_offline strm_service.test_proxy
 node --test strm_service/test_torrent.cjs
 ```
 

@@ -2,6 +2,9 @@
 !pipeline.py
 !media.py
 !web.py
+!proxy.py
+!server.py
+!proxy.js
 !cloud.py
 !dav.py
 !console.js

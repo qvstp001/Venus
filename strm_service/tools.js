@@ -75,7 +75,7 @@ function settingsCategory(category,query=''){
    section.hidden=text?!title.includes(text)&&!labels.some(el=>el.textContent.toLowerCase().includes(text)):
      section.dataset.section!==category
  }
- const groups=['options','preferences','dlPrefs']
+ const groups=['options','preferences','dlPrefs','proxyPrefs']
  for(const id of groups)$(id).hidden=!$(id).querySelector('article:not([hidden])')
  $('noSettings').hidden=groups.some(id=>!$(id).hidden)
 }
@@ -96,6 +96,7 @@ const toolList=[
  ['sync','定时增量同步','服务','clock','配置同步间隔、文件后缀、大小和排除目录。'],
  ['dav','WebDAV 管理','服务','drive','配置挂载目录、独立口令和客户端写入权限。'],
  ['media','媒体库连接','服务','settings','连接 MDC-NG 与 Emby，检查刮削和入库配置。'],
+ ['proxy','Emby 302 反代','服务','layers','设置播放器入口、115 路径映射和原画直链缓存。'],
  ['undo','移动记录','文件夹','move','查看最近 50 批记录，预览并确认撤销移动。']
 ]
 let toolGroup='全部'

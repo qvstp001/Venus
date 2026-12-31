@@ -413,6 +413,26 @@ html.dark{color-scheme:dark;--ink:#e4eaf6;--line:#303c51;--muted:#a7b4cb;--blue:
  #dlPrefDir,#dlTarget,#dlPlaces button{max-width:100%;white-space:normal}
 }
 #dlPrefs{max-width:850px}
+#proxyPrefs{max-width:850px;display:grid;gap:16px;margin-bottom:16px}
+#proxyPrefs article{padding:22px;min-width:0}
+#proxyPrefs h2 .ico{color:var(--blue)}
+#proxyPrefs h3{font-size:15px;margin:0}
+#proxyPrefs small{display:block;margin-top:7px}
+#proxyPrefs article>.bar:not(:first-child),#pxRules>.bar{margin-top:18px}
+#proxyPrefs .line{display:flex}
+#pxState{background:var(--tint);color:var(--muted);padding:4px 12px;border-radius:20px;font-size:13px}
+#pxState.running{color:var(--blue);font-weight:600}
+#pxTtl{max-width:180px}
+.pxRow{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+#pxNote{margin:0;flex:1;min-width:140px}
+#proxyPrefs>.bar{position:sticky;bottom:0;background:white;border-top:1px solid var(--line);padding:12px 0}
+.dark #proxyPrefs>.bar{background:#111827}
+@media(max-width:640px){
+ #proxyPrefs article{padding:15px}
+ .pxRow{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+ .pxRow label:first-child{grid-column:1/-1}
+ #pxSave{width:100%}
+}
 #dlPrefs article+article{margin-top:16px}
 #dlPrefs h2{margin-bottom:12px}
 #dlPrefs .line{display:flex;align-items:center;gap:9px}

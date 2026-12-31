@@ -69,6 +69,7 @@ class Cloud(Open115):
         self.original = service.cfg
         self.vault = Vault(service, key)
         self.account = self.vault.read("account")
+        self.session_generation = 0
         self.offline = Offline(self)
         self.options = self.vault.read("options")
         self.pending = {}
@@ -295,6 +296,7 @@ class Cloud(Open115):
                     opts["sync_minutes"] = 0
             self.apply(opts)
         self.vault.save("account", account)
+        self.session_generation += 1
         self.account = account
         self.review = None
         self.service.plans.clear()

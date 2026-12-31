@@ -21,7 +21,7 @@ podman build -t localhost/venus-dev:local .
 
 ```powershell
 $src = (Get-Location).Path
-podman run --rm --network none -v "${src}:/app/strm_service:ro" localhost/venus-dev:local python -B -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media strm_service.test_offline
+podman run --rm --network none -v "${src}:/app/strm_service:ro" localhost/venus-dev:local python -B -m unittest strm_service.test_flow strm_service.test_cloud strm_service.test_services strm_service.test_media strm_service.test_offline strm_service.test_proxy
 ```
 
 在安装 Node.js 的环境中可另运行 `node --test test_torrent.cjs` 检查种子解析。若提示找不到测试模块，检查 Podman 虚拟机能否读取项目目录。也可以在 Python 3.14 虚拟环境安装 `strm_service/requirements.txt` 后，从仓库根目录执行上面的 `python -B -m unittest ...` 部分。
@@ -36,7 +36,7 @@ if (!(Test-Path -LiteralPath dev.env)) {
     "VENUS_ADMIN_KEY=$key" | Set-Content -Encoding ascii -Path dev.env
     Remove-Variable key
 }
-podman run -d --name venus-dev --env-file dev.env -p 127.0.0.1:18787:8787 `
+podman run -d --name venus-dev --env-file dev.env -p 127.0.0.1:18787:8787 -p 127.0.0.1:18788:8788 `
   -e VENUS_STATE=/state -e VENUS_INBOX=/media/inbox -e VENUS_LIBRARY=/media/library `
   -v venus-dev-state:/state -v venus-dev-inbox:/media/inbox -v venus-dev-library:/media/library:ro `
   localhost/venus-dev:local
@@ -51,6 +51,7 @@ podman logs --tail 20 venus-dev
 
 | 需要处理的功能 | 入口 | 回归测试 |
 | --- | --- | --- |
+| 独立 Emby 反代、路径映射和设置页 | [server.py](../strm_service/server.py)、[proxy.py](../strm_service/proxy.py)、[proxy.js](../strm_service/proxy.js) | `test_proxy`，开发实例的播放器端口映射为 18788 |
 | Web 页面、设置和网盘交互 | [index.html](../strm_service/index.html)、[console.js](../strm_service/console.js)、[console.css](../strm_service/console.css) | 浏览器分别检查桌面、手机宽度和保存后回显 |
 | 百宝箱、目录检查和播放 | [tools.js](../strm_service/tools.js)、[cloud.py](../strm_service/cloud.py) | `test_cloud`、浏览器检查目录切换和播放 |
 | 云下载、批量提交和种子选片 | [offline.py](../strm_service/offline.py)、[offline.js](../strm_service/offline.js)、[torrent.js](../strm_service/torrent.js) | `test_offline`、`node --test test_torrent.cjs` |

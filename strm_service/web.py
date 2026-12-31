@@ -21,6 +21,7 @@ from .dav import install_dav
 from .media import Scraper
 from .offline import install_offline
 from .automation import install_automation
+from .proxy import EmbyProxy, install_proxy
 from .pipeline import Config, Pipeline, Problem, MAX_FILES
 
 
@@ -227,6 +228,7 @@ def create_app(config=None, transport=None):
             app.state.jobs.scraper = Scraper(mdc_client)
             app.state.cloud = Cloud(app.state.jobs, key)
             app.state.jobs.drive = app.state.cloud
+            app.state.proxy = EmbyProxy(app.state.cloud, transport)
             task = asyncio.create_task(monitor())
             try:
                 yield
@@ -450,6 +452,7 @@ def create_app(config=None, transport=None):
     install_dav(app, dav_request, Change)
     install_offline(app, auth, run)
     install_automation(app, auth, run)
+    install_proxy(app, auth)
     return app
 
 

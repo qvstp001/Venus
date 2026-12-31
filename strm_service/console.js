@@ -149,6 +149,7 @@ async function pane(name,load=true){
  if(name==='settings'){
    fillSettings()
    offline.settings()
+   proxyPage.load()
    settingsCategory('source')
    if(config.warning)feedback(config.warning,true)
    return
